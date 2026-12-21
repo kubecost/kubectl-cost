@@ -5,20 +5,25 @@ on:
     tags:
       - 'v*'
 
+permissions:
+  contents: read
+
 jobs:
   build-and-release:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
-          go-version: ^1.22
+          go-version: ^1.26
 
       - name: Install govvv
         run: |
           go install github.com/ahmetb/govvv@latest
 
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Make release
         run: |
@@ -31,9 +36,10 @@ jobs:
           gh release create "${{ github.ref_name }}" cmd/kubectl-cost/kubectl-cost-*
 
       - name: Checkout krew-release-bot
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           repository: kubecost/krew-release-bot
+          ref: 8f792bdee4abbad1d0e58cb7bb26ca9d099ab689 # master
           path: krew-release-bot
           token: ${{ secrets.ACTIONS_PAT }}
 
