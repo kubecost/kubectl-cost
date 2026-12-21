@@ -35,15 +35,29 @@ jobs:
         run: |
           gh release create "${{ github.ref_name }}" cmd/kubectl-cost/kubectl-cost-*
 
+      # kubecost/krew-release-bot is private; read it with a short-lived app token.
+      - name: Generate krew-release-bot app token
+        id: krew-bot-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.KC_ACTIONS_BOT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.KC_ACTIONS_BOT_APP_PRIVATE_KEY }}
+          repositories: krew-release-bot
+          permission-contents: read
+
       - name: Checkout krew-release-bot
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           repository: kubecost/krew-release-bot
           ref: 8f792bdee4abbad1d0e58cb7bb26ca9d099ab689 # master
           path: krew-release-bot
-          token: ${{ secrets.ACTIONS_PAT }}
+          token: ${{ steps.krew-bot-token.outputs.token }}
+          persist-credentials: false
 
+      # The bot forks kubernetes-sigs/krew-index under the token's user and opens a
+      # PR there, so this must be a user token (a GitHub App token has no user and
+      # is not installed on kubernetes-sigs). It needs public-repo access only.
       - name: Update version in Krew index
         uses: ./krew-release-bot
         with:
-          token: ${{ secrets.ACTIONS_PAT }}
+          token: ${{ secrets.KREW_INDEX_PAT }}
