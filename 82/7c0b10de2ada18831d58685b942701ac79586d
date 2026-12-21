@@ -1,0 +1,18 @@
+pkg/query/assetsapi.go
+  h_cca6aa2712613d 56
+pkg/query/clusterinfo.go
+  h_cca6aa2712613d 33
+pkg/query/configapi.go
+  h_cca6aa2712613d 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "827c0b10de2ada18831d58685b942701ac79586d",
+  "prompts": {},
+  "humans": {
+    "h_cca6aa2712613d": {
+      "author": "jesse goodier <31039225+jessegoodier@users.noreply.github.com>"
+    }
+  }
+}
