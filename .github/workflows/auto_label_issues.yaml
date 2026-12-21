@@ -4,8 +4,13 @@ on:
   issues:
     types: [opened]
 
+permissions:
+  contents: read
+
 jobs:
   automate-issues-labels:
+    permissions:
+      issues: write
     runs-on: ubuntu-latest
     steps:
       - name: Label new issues with 'needs-triage'
