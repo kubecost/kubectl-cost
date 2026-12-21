@@ -1,0 +1,14 @@
+.github/workflows/build-release.yaml
+  h_cca6aa2712613d 38-47,54-55,57-59,63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b203f17aa477076f4eb2faf4f2543062f64b9226",
+  "prompts": {},
+  "humans": {
+    "h_cca6aa2712613d": {
+      "author": "jesse goodier <31039225+jessegoodier@users.noreply.github.com>"
+    }
+  }
+}
