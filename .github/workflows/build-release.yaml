@@ -54,15 +54,22 @@ jobs:
         run: |
           gh release create "$TAG" cmd/kubectl-cost/kubectl-cost-*
 
-      - name: Checkout krew-release-bot
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: kubecost/krew-release-bot
-          ref: 8f792bdee4abbad1d0e58cb7bb26ca9d099ab689 # master
-          path: krew-release-bot
-          token: ${{ secrets.ACTIONS_PAT }}
+      # The PR has to come from a user, so a person opens it with their own login
+      # instead of this workflow holding a token. Pre-releases do not go to krew.
+      - name: Explain how to publish to krew
+        if: ${{ !contains(github.ref_name, '-') }}
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          echo "::notice title=Publish $TAG to krew::Run the command in this run's summary to open the krew-index PR."
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ## Next step: publish $TAG to krew
 
-      - name: Update version in Krew index
-        uses: ./krew-release-bot
-        with:
-          token: ${{ secrets.ACTIONS_PAT }}
+          Run this on your machine. It opens the krew-index PR as you, using your \`gh\` login (\`gh auth login\`):
+
+          \`\`\`sh
+          bash <(curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$TAG/scripts/krew-release.sh) $TAG
+          \`\`\`
+
+          To only print the manifest, add \`--dry-run\` before the tag.
+          EOF

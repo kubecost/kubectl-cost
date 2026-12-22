@@ -78,6 +78,12 @@ Tag from `main` with a valid SemVer version (e.g. `v0.7.0`) that is after the mo
 - `kubectl-cost-checksums.txt`, the SHA-256 checksums of the archives
 - `kubectl-cost-sbom.cdx.json`, a CycloneDX SBOM
 
-Releases below 1.0 are betas. Do not mark them as GitHub pre-releases, because the Krew update only picks up regular releases.
+Releases below 1.0 are betas. Do not mark them as GitHub pre-releases, because Krew only gets regular releases.
 
-Once the release completes, the [Krew manifest](https://github.com/kubernetes-sigs/krew-index/blob/master/plugins/cost.yaml) should be automatically updated in the same workflow using [krew-release-bot](https://github.com/kubecost/krew-release-bot). Make sure this succeeds - the PR to krew-index should be merged automatically.
+Once the release completes, publish it to [krew](https://github.com/kubernetes-sigs/krew-index/blob/master/plugins/cost.yaml). The workflow run's summary shows the command, or run this from the repo:
+
+```sh
+./scripts/krew-release.sh v0.7.0
+```
+
+It fills in [`.krew.yaml`](.krew.yaml) from the release's tag and opens the krew-index PR as you, using your `gh` login. Add `--dry-run` before the tag to only print the manifest. Make sure the PR gets merged.
