@@ -6,13 +6,20 @@ and predicted future cost, via [Kubecost's APIs](https://docs.kubecost.com/). It
 allows developers, devops, and others to quickly determine the cost & efficiency
 of any Kubernetes workload.
 
+> [!WARNING]
+> **`kubectl cost` is in beta (pre-1.0).** Flags, output, and defaults may
+> change between releases.
+
+`kubectl cost` queries Kubecost v3 by default. If you run Kubecost v2 or
+earlier, see [Using Kubecost v2 or earlier](#using-kubecost-v2-or-earlier).
+
 > Note: If you use [OpenCost](https://github.com/opencost/opencost), most of 
 > `kubectl cost` works! See the [OpenCost documentation](https://www.opencost.io/docs/integrations/kubectl-cost)
 > for examples. Let us know how it goes, and open an issue if you encounter any
 > problems!
 
-‼️ New! Starting with Kubecost v1.100, `kubectl cost` can estimate the cost of undeployed changes! Try it
-now with `kubectl cost predict -f your-deployment.yaml`:
+With Kubecost v1.101 or later, `kubectl cost` can estimate the cost of
+undeployed changes with `kubectl cost predict -f your-deployment.yaml`:
 
 ```
  OBJECT                        Δ QTY  RESOURCE UNIT   COST PER UNIT     Δ COST/MO  % CHANGE 
@@ -31,13 +38,15 @@ now with `kubectl cost predict -f your-deployment.yaml`:
 
 1. Install Kubecost
 
-    This software requires that you have a running deployment of [Kubecost](https://kubecost.com/) in your cluster. The recommend path is to use Helm but there are [alternative install options](https://docs.kubecost.com/install).
+    This software requires that you have a running deployment of [Kubecost](https://kubecost.com/) in your cluster. The recommended path is to use Helm but there are [alternative install options](https://docs.kubecost.com/install).
 
     #### Helm 3
 
+    These commands install Kubecost v3. Replace `<name>` with a unique name for your cluster.
+
     ```
-    helm repo add kubecost https://kubecost.github.io/cost-analyzer/
-    helm upgrade -i --create-namespace kubecost kubecost/cost-analyzer --namespace kubecost --set kubecostToken="a3ViZWN0bEBrdWJlY29zdC5jb20=xm343yadf98"
+    helm repo add kubecost https://kubecost.github.io/kubecost/
+    helm upgrade -i kubecost kubecost/kubecost --namespace kubecost --create-namespace --set global.clusterId=<name>
     ```
 
 2. Install kubectl cost
@@ -70,19 +79,26 @@ now with `kubectl cost predict -f your-deployment.yaml`:
 
 ## Usage
 
-There are several subcommands that focused on aggregation-based cost monitoring:
+There are several subcommands that focus on aggregation-based cost monitoring:
 `namespace`, `deployment`, `controller`, `label`, `pod`, and `node`. They display
 cost information aggregated by the name of the subcommand (see Examples). Each
 aggregation subcommand has two modes: rate and non-rate. Rate (the default) displays
 the projected monthly cost based on the activity during the window. Non-rate
 (`--historical`) displays the total cost for the duration of the window.
 
-Starting with v1.100 installations of Kubecost, `kubectl cost predict` is
+With Kubecost v1.101 or later, `kubectl cost predict` is
 available. It uses historical resource cost information in your cluster to
 predict the cost implications of undeployed changes. It currently supports
 Pod, Deployment, and StatefulSet workloads, with more support on the way. It
 accepts YAML-formatted data either in a file (`-f your-file.yaml`) or from
 STDIN (`-f -`).
+
+`predict` needs cost data inside its cost window, which by default is 7 days
+ending 48 hours ago (`--window-cost '7d offset 48h'`). On a new install, pass
+`--window-cost 1d`.
+
+`kubectl cost savings` shows container request sizing recommendations and the
+estimated monthly savings from right-sizing.
 
 There is also `kubectl cost tui`, which displays a TUI and is currently limited to
 monthly rate projections. It supports most of the above subcommands while in an
@@ -205,14 +221,15 @@ kubectl cost deployment \
 
 The same, but with a non-standard Kubecost deployment
 in the namespace `kubecost-staging` with the cost
-analyzer service called `kubecost-staging-cost-analyzer`.
+frontend service called `kubecost-staging-frontend`. With Kubecost v2, the
+service would be `kubecost-staging-cost-analyzer` and you would add `--use-v2`.
 ``` sh
 kubectl cost deployment \
   --window 3d \
   --show-cpu \
   -n kubecost \
   -N kubecost-staging \
-  --service-name kubecost-staging-cost-analyzer
+  --service-name kubecost-staging-frontend
 ```
 
 Show how much each pod in the "kube-system" namespace
@@ -257,21 +274,25 @@ subcommand has its own set of flags for adjusting query behavior and output.
 There are several flags that modify the behavior of queries to the backing
 Kubecost/OpenCost APIs:
 ```
-    -r, --release-name string         The name of the Helm release, used to template service names if they are unset. For example, if Kubecost is installed with 'helm install kubecost2 kubecost/cost-analyzer', then this should be set to 'kubecost2'. (default "kubecost")
-    --service-name string             The name of the Kubecost cost analyzer service. By default, it is derived from the Helm release name and should not need to be overridden.
-    --service-port int                The port of the service at which the APIs are running. If using OpenCost, you may want to set this to 9003. (default 9090)
-    -N, --kubecost-namespace string   The namespace that Kubecost is deployed in. Requests to the API will be directed to this namespace. Defaults to the Helm release name.
-    --use-proxy                       Instead of temporarily port-forwarding, proxy a request to Kubecost through the Kubernetes API server.
-
-    --allocation-path string          URL path at which Allocation queries can be served from the configured service. If using OpenCost, you may want to set this to '/allocation/compute' (default "/model/allocation")
-
-    --predict-speccost-path string    URL path at which Prediction queries can be served from the configured service. (default "/model/prediction/speccost")
-    --no-usage                        Set true ignore historical usage data (if any exists) when performing cost prediction.
-    --opencost                        Set true to configure Kubecost parameters according to the OpenCost default specification. It is equivalent to providing the options '--service-port 9003 --service-name opencost --kubecost-namespace opencost --allocation-path /allocation/compute'
-    --only-after                      Set true to only show the overall predicted cost of the workload.
-    --only-diff                       Set true to only show the cost difference (cost "impact") instead of the overall cost plus diff. (default true)
+    -r, --release-name string            The name of the Helm release, used to template service names if they are unset. For example, if Kubecost is installed with 'helm install kubecost2 kubecost/kubecost', then this should be set to 'kubecost2'. (default "kubecost")
+    --use-v2                             Use a Kubecost v2 (or earlier) installation instead of Kubecost v3. Can also be set with the environment variable KUBECTL_COST_USE_V2=true.
+    --service-name string                The name of the Kubecost service to query. By default, it is '<release-name>-frontend', or '<release-name>-cost-analyzer' with --use-v2, and should not need to be overridden.
+    --service-port int                   The port of the service at which the APIs are running. If using OpenCost, this defaults to 9003. (default 9090)
+    -N, --kubecost-namespace string      The namespace that Kubecost is deployed in. Requests to the API will be directed to this namespace. Defaults to the Helm release name.
+    --use-proxy                          Instead of temporarily port-forwarding, proxy a request to Kubecost through the Kubernetes API server.
+    --allocation-path string             URL path at which Allocation queries can be served from the configured service. If using OpenCost, this defaults to '/allocation/compute'. (default "/model/allocation")
+    --predict-speccost-path string       URL path at which Prediction queries can be served from the configured service. (default "/model/prediction/speccost")
+    --opencost                           Set true to configure Kubecost parameters according to the OpenCost default specification. It changes the defaults to '--service-port 9003 --service-name opencost --kubecost-namespace opencost --allocation-path /allocation/compute'. Cannot be used with --use-v2.
 ```
 
+`kubectl cost predict` also has these flags:
+```
+    --window-cost string                 The window of Kubecost data to base resource costs on. (default "7d offset 48h")
+    --window-usage string                The window of Kubecost data to calculate historical average usage from. (default "2d")
+    --no-usage                           Set true to ignore historical usage data (if any exists) when performing cost prediction.
+    --show-total                         Show the total cost of the new spec(s).
+    --hide-diff                          Hide the cost difference of applying the new spec(s).
+```
 
 `kubectl cost` has to interact with the Kubernetes API server. It tries to use your existing kubeconfig. These flags are common to `kubectl` and allow you to customize this behavior:
 ``` sh
@@ -293,9 +314,49 @@ Kubecost/OpenCost APIs:
       --user string                    The name of the kubeconfig user to use
 ```
 
+## Using Kubecost v2 or earlier
+
+By default, `kubectl cost` queries the Kubecost v3 service,
+`<release-name>-frontend` on port 9090. For Kubecost v2 or earlier, the service
+is `<release-name>-cost-analyzer`. Select it with the `--use-v2` flag:
+
+``` sh
+kubectl cost namespace --use-v2
+```
+
+or with an environment variable, so you don't have to repeat the flag:
+
+``` sh
+export KUBECTL_COST_USE_V2=true
+```
+
+Precedence, highest first:
+
+1. Explicit `--service-name`, `--service-port`, `--kubecost-namespace`, and
+   `--allocation-path` flags override the defaults chosen by the settings below.
+2. `--use-v2` (or `--use-v2=false`) on the command line.
+3. The `KUBECTL_COST_USE_V2` environment variable.
+4. The default, Kubecost v3.
+
+`--opencost` takes priority over `KUBECTL_COST_USE_V2`, and passing it together
+with `--use-v2` is an error.
+
+If you upgrade `kubectl cost` while still running Kubecost v2, you will see an
+error like this:
+
+```
+found Kubecost v2 (service 'kubecost-cost-analyzer' in namespace 'kubecost'), but kubectl cost now defaults to Kubecost v3; re-run with --use-v2 or set KUBECTL_COST_USE_V2=true
+```
+
+This check is skipped if you pass `--service-name`.
+
 ## If something breaks
 
 `kubectl cost` logs some of its behavior at the `debug` log level. If something isn't working as you'd expect, try setting `--log-level debug` before opening a bug report.
+
+- `found Kubecost v2 ...`: see [Using Kubecost v2 or earlier](#using-kubecost-v2-or-earlier).
+- `found Kubecost v3 ..., but Kubecost v2 was requested`: remove `--use-v2` and unset `KUBECTL_COST_USE_V2`.
+- `Kubecost service ... not found`: check `-N`/`--kubecost-namespace`, `-r`/`--release-name`, and `--service-name`.
 
 ## Implementation Quirks
 
@@ -319,15 +380,19 @@ kubectl proxy --port 8080
 ```
 
 ``` sh
-curl -G 'http://localhost:8080/api/v1/namespaces/kubecost/services/kubecost-cost-analyzer:tcp-model/proxy/getConfigs'
+curl -G 'http://localhost:8080/api/v1/namespaces/kubecost/services/kubecost-frontend:9090/proxy/model/productConfigs'
 ```
 
-> If you are running an old version of Kubecost, you may have to replace `tcp-model` with `model`
+For Kubecost v2 or earlier:
+
+``` sh
+curl -G 'http://localhost:8080/api/v1/namespaces/kubecost/services/kubecost-cost-analyzer:9090/proxy/model/getConfigs'
+```
 
 If that `curl` succeeds, `--use-proxy` flag in CLI or setting up environment variable `KUBECTL_COST_USE_PROXY` should work for you.
 
 Otherwise:
-- There may be an underlying problem with your Kubecost install, try `kubectl port-forward`ing the `kubecost-cost-analyzer` service, port 9090, and querying [one of our APIs](https://docs.kubecost.com/apis/apis-overview).
+- There may be an underlying problem with your Kubecost install, try `kubectl port-forward`ing the `kubecost-frontend` service (`kubecost-cost-analyzer` for v2 or earlier), port 9090, and querying [one of our APIs](https://docs.kubecost.com/apis/apis-overview).
 - Your problem could be a security configuration that is preventing the API server communicating with certain namespaces or proxying requests in general.
 - If you're still having problems, hit us up on Slack (see below) or open an issue on this repo.
 
