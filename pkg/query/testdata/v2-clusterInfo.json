@@ -1,0 +1,18 @@
+{
+ "code": 200,
+ "status": "success",
+ "data": {
+  "account": "",
+  "clusterProfile": "production",
+  "errorReporting": "true",
+  "id": "cluster-one",
+  "logCollection": "true",
+  "name": "cluster-one",
+  "productAnalytics": "true",
+  "provider": "custom",
+  "region": "",
+  "thanosEnabled": "false",
+  "valuesReporting": "true",
+  "version": "1.37"
+ }
+}

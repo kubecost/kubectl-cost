@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 
@@ -11,7 +12,6 @@ import (
 	"github.com/kubecost/kubectl-cost/pkg/cmd/display"
 	"github.com/kubecost/kubectl-cost/pkg/cmd/utilities"
 	"github.com/kubecost/kubectl-cost/pkg/query"
-	"github.com/opencost/opencost/core/pkg/log"
 )
 
 // CostOptionsNode contains the standard CostOptions and any
@@ -30,6 +30,9 @@ func newCmdCostNode(streams genericclioptions.IOStreams) *cobra.Command {
 		Short:   "view cost information by nodes",
 		Aliases: []string{"no"},
 		RunE: func(c *cobra.Command, args []string) error {
+			if err := assetsO.CostOptions.validateWindow(); err != nil {
+				return err
+			}
 			if err := kubeO.Complete(c, args); err != nil {
 				return err
 			}
@@ -45,7 +48,7 @@ func newCmdCostNode(streams genericclioptions.IOStreams) *cobra.Command {
 				return err
 			}
 
-			return runCostNode(kubeO, assetsO)
+			return silenceUsageOnNoData(c, runCostNode(kubeO, assetsO))
 		},
 	}
 
@@ -62,7 +65,7 @@ func runCostNode(ko *utilities.KubeOptions, no *CostOptionsNode) error {
 		QueryBackendOptions: no.QueryBackendOptions,
 	})
 	if err != nil {
-		log.Debugf("failed to get currency code, displaying as empty string: %s", err)
+		slog.Debug("failed to get currency code, displaying as empty string", "error", err)
 		currencyCode = ""
 	}
 
@@ -74,7 +77,7 @@ func runCostNode(ko *utilities.KubeOptions, no *CostOptionsNode) error {
 		QueryBackendOptions: no.QueryBackendOptions,
 	})
 	if err != nil {
-		return fmt.Errorf("failed to query allocation API: %s", err)
+		return queryError("assets", no.window, "", err)
 	}
 
 	// Use assets[0] because the query accumulates to a single result

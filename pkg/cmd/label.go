@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"k8s.io/cli-runtime/pkg/genericclioptions"
@@ -12,7 +13,6 @@ import (
 	"github.com/kubecost/kubectl-cost/pkg/cmd/display"
 	"github.com/kubecost/kubectl-cost/pkg/cmd/utilities"
 	"github.com/kubecost/kubectl-cost/pkg/query"
-	"github.com/opencost/opencost/core/pkg/log"
 )
 
 // CostOptionsLabel contains the standard CostOptions and any
@@ -33,6 +33,9 @@ func newCmdCostLabel(streams genericclioptions.IOStreams) *cobra.Command {
 		Use:   "label",
 		Short: "view cost information aggregated by label",
 		RunE: func(c *cobra.Command, args []string) error {
+			if err := labelO.CostOptions.validateWindow(); err != nil {
+				return err
+			}
 			if err := kubeO.Complete(c, args); err != nil {
 				return err
 			}
@@ -51,7 +54,7 @@ func newCmdCostLabel(streams genericclioptions.IOStreams) *cobra.Command {
 				return err
 			}
 
-			return runCostLabel(kubeO, labelO)
+			return silenceUsageOnNoData(c, runCostLabel(kubeO, labelO))
 		},
 	}
 
@@ -74,7 +77,7 @@ func runCostLabel(ko *utilities.KubeOptions, no *CostOptionsLabel) error {
 		QueryBackendOptions: no.QueryBackendOptions,
 	})
 	if err != nil {
-		log.Debugf("failed to get currency code, displaying as empty string: %s", err)
+		slog.Debug("failed to get currency code, displaying as empty string", "error", err)
 		currencyCode = ""
 	}
 
@@ -90,7 +93,7 @@ func runCostLabel(ko *utilities.KubeOptions, no *CostOptionsLabel) error {
 		QueryBackendOptions: no.QueryBackendOptions,
 	})
 	if err != nil {
-		return fmt.Errorf("failed to query allocation API: %s", err)
+		return queryError("allocation", no.window, "", err)
 	}
 
 	// Use allocations[0] because the query accumulates to a single result

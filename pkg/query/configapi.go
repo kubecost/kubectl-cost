@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-
-	"k8s.io/client-go/kubernetes"
 )
 
 type configsResponse struct {
@@ -14,38 +12,61 @@ type configsResponse struct {
 	} `json:"data"`
 }
 
+// productConfigs is the response of Kubecost v3's /model/productConfigs, which
+// is a flat object without a "data" wrapper.
+type productConfigs struct {
+	ClusterID    string `json:"clusterId"`
+	CurrencyCode string `json:"currencyCode"`
+}
+
 type CurrencyCodeParameters struct {
 	Ctx context.Context
 
 	QueryBackendOptions
 }
 
-func QueryCurrencyCode(p CurrencyCodeParameters) (string, error) {
-	var bytes []byte
-	var err error
+// usesProductConfigs is true for Kubecost v3, which replaced the clusterInfo
+// and getConfigs APIs with productConfigs.
+func (o *QueryBackendOptions) usesProductConfigs() bool {
+	return !o.UseV2 && !o.OpenCost
+}
 
-	if p.UseProxy {
-		clientset, err := kubernetes.NewForConfig(p.restConfig)
-		if err != nil {
-			return "", fmt.Errorf("failed to create clientset: %s", err)
-		}
+func (o *QueryBackendOptions) productConfigs(ctx context.Context) (productConfigs, error) {
+	var configs productConfigs
 
-		bytes, err = clientset.CoreV1().Services(p.KubecostNamespace).ProxyGet("", p.ServiceName, fmt.Sprint(p.ServicePort), "/model/getConfigs", nil).DoRaw(p.Ctx)
-
-		if err != nil {
-			return "", fmt.Errorf("failed to proxy get kubecost. err: %s; data: %s", err, bytes)
-		}
-	} else {
-		bytes, err = p.QueryBackendOptions.pfQuerier.queryGet(p.Ctx, "model/getConfigs", nil)
-		if err != nil {
-			return "", fmt.Errorf("failed to forward get kubecost: %s", err)
-		}
+	body, err := o.get(ctx, "/model/productConfigs", nil)
+	if err != nil {
+		return configs, err
+	}
+	if err := json.Unmarshal(body, &configs); err != nil {
+		return configs, fmt.Errorf("failed to unmarshal product configs response: %w", err)
 	}
 
-	var resp configsResponse
-	err = json.Unmarshal(bytes, &resp)
+	return configs, nil
+}
+
+// QueryCurrencyCode returns the currency Kubecost reports costs in.
+func QueryCurrencyCode(p CurrencyCodeParameters) (string, error) {
+	if p.usesProductConfigs() {
+		configs, err := p.productConfigs(p.Ctx)
+		if err != nil {
+			return "", err
+		}
+		if configs.CurrencyCode != "" {
+			return configs.CurrencyCode, nil
+		}
+		// Kubecost v2 also serves productConfigs, but without a currency. This
+		// happens if --service-name points at a v2 service without --use-v2.
+		// Don't report USD without asking the API that would know.
+	}
+
+	body, err := p.get(p.Ctx, "/model/getConfigs", nil)
 	if err != nil {
-		return "", fmt.Errorf("failed to unmarshal allocation response: %s", err)
+		return "", err
+	}
+	var resp configsResponse
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return "", fmt.Errorf("failed to unmarshal configs response: %w", err)
 	}
 
 	// Empty currency code is considered equivalent to USD

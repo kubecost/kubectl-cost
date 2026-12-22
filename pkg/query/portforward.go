@@ -1,11 +1,11 @@
 package query
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"fmt"
-	"io/ioutil"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
@@ -13,12 +13,11 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/portforward"
 	"k8s.io/client-go/transport/spdy"
-
-	"github.com/opencost/opencost/core/pkg/log"
 )
 
 type PortForwardQuerier struct {
@@ -28,7 +27,7 @@ type PortForwardQuerier struct {
 
 func CreatePortForwardForService(restConfig *rest.Config, namespace, serviceName string, servicePort int, ctx context.Context) (*PortForwardQuerier, error) {
 	// First: find a pod to port forward to
-	pods, err := getServicePods(restConfig, namespace, serviceName, ctx)
+	svc, pods, err := getServicePods(restConfig, namespace, serviceName, ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get service pods: %s", err)
 	}
@@ -41,7 +40,7 @@ func CreatePortForwardForService(restConfig *rest.Config, namespace, serviceName
 	var podToForward *corev1.Pod
 	for _, pod := range pods.Items {
 		pod := pod
-		log.Debugf("checking readiness of '%s'", pod.Name)
+		slog.Debug("checking pod readiness", "pod", pod.Name)
 		if isPodReady(&pod) {
 			podToForward = &pod
 			break
@@ -52,20 +51,20 @@ func CreatePortForwardForService(restConfig *rest.Config, namespace, serviceName
 		return nil, fmt.Errorf("couldn't find a Pod which is Ready to serve the query")
 	}
 
-	log.Debugf("selected pod to forward: %s", podToForward.Name)
+	targetPort := resolveTargetPort(svc, podToForward, servicePort)
+	slog.Debug("selected pod to forward", "pod", podToForward.Name, "port", targetPort)
 
 	// Second: build the port forwarding config
 	// https://stackoverflow.com/questions/59027739/upgrading-connection-error-in-port-forwarding-via-client-go
 	clientset, err := kubernetes.NewForConfig(restConfig)
+	if err != nil {
+		return nil, fmt.Errorf("failed to make clientset: %w", err)
+	}
 	reqURL := clientset.CoreV1().RESTClient().Post().
 		Resource("pods").
 		Namespace(namespace).
 		Name(podToForward.Name).
 		SubResource("portforward").URL()
-
-	var berr, bout bytes.Buffer
-	buffErr := bufio.NewWriter(&berr)
-	buffOut := bufio.NewWriter(&bout)
 
 	readyCh := make(chan struct{})
 	stopCh := make(chan struct{}, 1)
@@ -84,29 +83,32 @@ func CreatePortForwardForService(restConfig *rest.Config, namespace, serviceName
 
 	fw, err := portforward.New(
 		dialer,
-		[]string{fmt.Sprintf("%d:%d", 0, servicePort)},
+		[]string{fmt.Sprintf("%d:%d", 0, targetPort)},
 		stopCh,
 		readyCh,
-		buffOut,
-		buffErr,
+		io.Discard,
+		io.Discard,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create portfoward: %s", err)
 	}
 
 	// Third: port forward
+	errCh := make(chan error, 1)
 	go func() {
-		err = fw.ForwardPorts()
-		if err != nil {
-			panic(err)
-		}
+		errCh <- fw.ForwardPorts()
 	}()
 
-	// Fourth: wait until the port forward is ready, or we hit a timeout.
+	// Fourth: wait until the port forward is ready, fails, or we hit a timeout.
 	select {
 	case <-readyCh:
-		break
+	case err := <-errCh:
+		if err == nil {
+			return nil, fmt.Errorf("port forward ended before becoming ready")
+		}
+		return nil, fmt.Errorf("failed to port forward: %w", err)
 	case <-time.After(15 * time.Second):
+		close(stopCh)
 		return nil, fmt.Errorf("timed out (15 sec) trying to port forward")
 	}
 
@@ -121,7 +123,7 @@ func CreatePortForwardForService(restConfig *rest.Config, namespace, serviceName
 	}
 
 	baseQueryURL := fmt.Sprintf("http://localhost:%d", ports[0].Local)
-	log.Debugf("Port-forward set up at: %s", baseQueryURL)
+	slog.Debug("Port-forward set up", "url", baseQueryURL)
 
 	return &PortForwardQuerier{
 		baseQueryURL: baseQueryURL,
@@ -162,7 +164,7 @@ func (pfq *PortForwardQuerier) queryGet(ctx context.Context, path string, params
 	}
 	req.URL.RawQuery = q.Encode()
 
-	log.Debugf("Executing GET to: %s", req.URL.String())
+	slog.Debug("Executing GET", "url", req.URL.String())
 
 	client := &http.Client{}
 	resp, err := client.Do(req)
@@ -170,7 +172,9 @@ func (pfq *PortForwardQuerier) queryGet(ctx context.Context, path string, params
 		return nil, fmt.Errorf("failed to GET %s: %s", fullPath, err)
 	}
 
-	body, err := ioutil.ReadAll(resp.Body)
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read %s response body: %s", fullPath, err)
 	}
@@ -210,7 +214,7 @@ func (pfq *PortForwardQuerier) queryPost(ctx context.Context, path string, param
 		req.Header.Add(k, v)
 	}
 
-	log.Debugf("Executing POST to: %s", req.URL.String())
+	slog.Debug("Executing POST", "url", req.URL.String())
 
 	client := &http.Client{}
 	resp, err := client.Do(req)
@@ -218,7 +222,9 @@ func (pfq *PortForwardQuerier) queryPost(ctx context.Context, path string, param
 		return nil, fmt.Errorf("failed to POST %s: %s", fullPath, err)
 	}
 
-	respBody, err := ioutil.ReadAll(resp.Body)
+	defer resp.Body.Close()
+
+	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read %s response body: %s", fullPath, err)
 	}
@@ -230,15 +236,15 @@ func (pfq *PortForwardQuerier) queryPost(ctx context.Context, path string, param
 }
 
 // reference: https://stackoverflow.com/questions/41545123/how-to-get-pods-under-the-service-with-client-go-the-client-library-of-kubernete
-func getServicePods(restConfig *rest.Config, namespace, serviceName string, ctx context.Context) (*corev1.PodList, error) {
+func getServicePods(restConfig *rest.Config, namespace, serviceName string, ctx context.Context) (*corev1.Service, *corev1.PodList, error) {
 	clientset, err := kubernetes.NewForConfig(restConfig)
 	if err != nil {
-		return nil, fmt.Errorf("failed to make clientset: %s", err)
+		return nil, nil, fmt.Errorf("failed to make clientset: %s", err)
 	}
 
 	svc, err := clientset.CoreV1().Services(namespace).Get(ctx, serviceName, metav1.GetOptions{})
 	if err != nil {
-		return nil, fmt.Errorf("failed to get service %s in namespace %s: %s", serviceName, namespace, err)
+		return nil, nil, fmt.Errorf("failed to get service %s in namespace %s: %s", serviceName, namespace, err)
 	}
 
 	labelSet := labels.Set(svc.Spec.Selector)
@@ -248,8 +254,33 @@ func getServicePods(restConfig *rest.Config, namespace, serviceName string, ctx 
 		Pods(namespace).
 		List(ctx, metav1.ListOptions{LabelSelector: labelSelector})
 	if err != nil {
-		return nil, fmt.Errorf("failed to get pods in namespace %s for label selector %s: %s", namespace, labelSelector, err)
+		return nil, nil, fmt.Errorf("failed to get pods in namespace %s for label selector %s: %s", namespace, labelSelector, err)
 	}
 
-	return pods, nil
+	return svc, pods, nil
+}
+
+// resolveTargetPort returns the pod port behind a service port, as port
+// forwarding goes directly to the pod. It falls back to the service port if the
+// service does not say, or names a port the pod does not have.
+func resolveTargetPort(svc *corev1.Service, pod *corev1.Pod, servicePort int) int {
+	for _, port := range svc.Spec.Ports {
+		if int(port.Port) != servicePort {
+			continue
+		}
+		if port.TargetPort.Type == intstr.Int {
+			if port.TargetPort.IntVal > 0 {
+				return int(port.TargetPort.IntVal)
+			}
+			return servicePort
+		}
+		for _, container := range pod.Spec.Containers {
+			for _, containerPort := range container.Ports {
+				if containerPort.Name == port.TargetPort.StrVal {
+					return int(containerPort.ContainerPort)
+				}
+			}
+		}
+	}
+	return servicePort
 }

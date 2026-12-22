@@ -1,0 +1,229 @@
+{
+ "code": 200,
+ "data": [
+  {
+   "__idle__/__idle__": {
+    "name": "__idle__/__idle__",
+    "properties": {
+     "cluster": "__idle__",
+     "namespace": "__idle__"
+    },
+    "window": {
+     "start": "2026-12-22T00:00:00Z",
+     "end": "2026-12-23T00:00:00Z"
+    },
+    "start": "2026-12-22T00:00:00Z",
+    "end": "2026-12-23T00:00:00Z",
+    "minutes": 1440,
+    "cpuCores": 0.00894,
+    "cpuCoreRequestAverage": 0,
+    "cpuCoreLimitAverage": 0,
+    "cpuCoreUsageAverage": 0,
+    "cpuCoreHours": 0.21464,
+    "cpuCost": 0.32533,
+    "cpuCostAdjustment": 0,
+    "cpuCostIdle": 0,
+    "cpuEfficiency": 0,
+    "gpuCount": 0,
+    "gpuHours": 0,
+    "gpuCost": 0,
+    "gpuCostAdjustment": 0,
+    "gpuCostIdle": 0,
+    "gpuEfficiency": 0,
+    "networkTransferBytes": 0,
+    "networkReceiveBytes": 0,
+    "networkCost": 0,
+    "networkCrossZoneCost": 0,
+    "networkCrossRegionCost": 0,
+    "networkInternetCost": 0,
+    "networkNatGatewayEgressCost": 0,
+    "networkNatGatewayIngressCost": 0,
+    "networkCostAdjustment": 0,
+    "loadBalancerCost": 0,
+    "loadBalancerCostAdjustment": 0,
+    "pvBytes": 0,
+    "pvByteHours": 0,
+    "pvCost": 0,
+    "pvs": null,
+    "pvCostAdjustment": 0,
+    "ramBytes": 182365307.37313,
+    "ramByteRequestAverage": 0,
+    "ramByteLimitAverage": 0,
+    "ramByteUsageAverage": 0,
+    "ramByteHours": 4376767376.95504,
+    "ramCost": 0.19934,
+    "ramCostAdjustment": 0,
+    "ramCostIdle": 0,
+    "ramEfficiency": 0,
+    "externalCost": 0,
+    "sharedCost": 0,
+    "totalCost": 0.52468,
+    "totalEfficiency": 0,
+    "sharedCostBreakdown": {},
+    "gpuAllocation": {
+     "isGPUShared": null,
+     "gpuUsageAverage": null,
+     "gpuRequestAverage": null
+    }
+   },
+   "cluster-one/namespace-b": {
+    "name": "cluster-one/namespace-b",
+    "properties": {
+     "cluster": "cluster-one",
+     "namespace": "namespace-b"
+    },
+    "window": {
+     "start": "2026-12-22T00:00:00Z",
+     "end": "2026-12-23T00:00:00Z"
+    },
+    "start": "2026-12-22T00:09:57Z",
+    "end": "2026-12-22T00:58:00Z",
+    "minutes": 48.05,
+    "cpuCores": 0.34357,
+    "cpuCoreRequestAverage": 0.3,
+    "cpuCoreLimitAverage": 0,
+    "cpuCoreUsageAverage": 0.06582,
+    "cpuCoreHours": 0.27514,
+    "cpuCost": 0.0087,
+    "cpuCostAdjustment": 0,
+    "cpuCostIdle": 0,
+    "cpuEfficiency": 0.21941,
+    "gpuCount": 0,
+    "gpuHours": 0,
+    "gpuCost": 0,
+    "gpuCostAdjustment": 0,
+    "gpuCostIdle": 0,
+    "gpuEfficiency": 0,
+    "networkTransferBytes": 425333484,
+    "networkReceiveBytes": 371005268,
+    "networkCost": 0,
+    "networkCrossZoneCost": 0,
+    "networkCrossRegionCost": 0,
+    "networkInternetCost": 0,
+    "networkNatGatewayEgressCost": 0,
+    "networkNatGatewayIngressCost": 0,
+    "networkCostAdjustment": 0,
+    "loadBalancerCost": 0,
+    "loadBalancerCostAdjustment": 0,
+    "pvBytes": 2147483648,
+    "pvByteHours": 1719776488.10667,
+    "pvCost": 9e-05,
+    "pvs": {
+     "cluster=cluster-one:name=pvc-a": {
+      "byteHours": 859888244.0533333,
+      "cost": 4.3881278100000014e-05,
+      "providerID": "pvc-a",
+      "adjustment": 0
+     },
+     "cluster=cluster-one:name=pvc-b": {
+      "byteHours": 859888244.0533333,
+      "cost": 4.3881278100000014e-05,
+      "providerID": "pvc-b",
+      "adjustment": 0
+     }
+    },
+    "pvCostAdjustment": 0,
+    "ramBytes": 2214288670.72,
+    "ramByteRequestAverage": 1207959552,
+    "ramByteLimitAverage": 0,
+    "ramByteUsageAverage": 1265042309.12,
+    "ramByteHours": 1773276177.13493,
+    "ramCost": 0.007,
+    "ramCostAdjustment": 0,
+    "ramCostIdle": 0,
+    "ramEfficiency": 1.04726,
+    "externalCost": 0,
+    "sharedCost": 0,
+    "totalCost": 0.01578,
+    "totalEfficiency": 0.5885,
+    "rawAllocationOnly": {
+     "cpuCoreUsageMax": 0.08612817861848894,
+     "ramByteUsageMax": 621498368,
+     "gpuUsageMax": null
+    },
+    "sharedCostBreakdown": {},
+    "gpuAllocation": {
+     "isGPUShared": null,
+     "gpuUsageAverage": 0,
+     "gpuRequestAverage": 0
+    }
+   },
+   "cluster-one/namespace-c": {
+    "name": "cluster-one/namespace-c",
+    "properties": {
+     "cluster": "cluster-one",
+     "namespace": "namespace-c"
+    },
+    "window": {
+     "start": "2026-12-22T00:00:00Z",
+     "end": "2026-12-23T00:00:00Z"
+    },
+    "start": "2026-12-22T00:09:57Z",
+    "end": "2026-12-22T00:58:00Z",
+    "minutes": 48.05,
+    "cpuCores": 0.10399,
+    "cpuCoreRequestAverage": 0.1,
+    "cpuCoreLimitAverage": 0,
+    "cpuCoreUsageAverage": 0.01938,
+    "cpuCoreHours": 0.08328,
+    "cpuCost": 0.00263,
+    "cpuCostAdjustment": 0,
+    "cpuCostIdle": 0,
+    "cpuEfficiency": 0.19385,
+    "gpuCount": 0,
+    "gpuHours": 0,
+    "gpuCost": 0,
+    "gpuCostAdjustment": 0,
+    "gpuCostIdle": 0,
+    "gpuEfficiency": 0,
+    "networkTransferBytes": 74322365,
+    "networkReceiveBytes": 234324725,
+    "networkCost": 0,
+    "networkCrossZoneCost": 0,
+    "networkCrossRegionCost": 0,
+    "networkInternetCost": 0,
+    "networkNatGatewayEgressCost": 0,
+    "networkNatGatewayIngressCost": 0,
+    "networkCostAdjustment": 0,
+    "loadBalancerCost": 0,
+    "loadBalancerCostAdjustment": 0,
+    "pvBytes": 5368709120,
+    "pvByteHours": 4299441220.26667,
+    "pvCost": 0.00022,
+    "pvs": {
+     "cluster=cluster-one:name=pvc-a": {
+      "byteHours": 4299441220.266666,
+      "cost": 0.00021940639050000005,
+      "providerID": "pvc-a",
+      "adjustment": 0
+     }
+    },
+    "pvCostAdjustment": 0,
+    "ramBytes": 995489546.24,
+    "ramByteRequestAverage": 536870912,
+    "ramByteLimitAverage": 0,
+    "ramByteUsageAverage": 763830517.76,
+    "ramByteHours": 797221211.61387,
+    "ramCost": 0.00315,
+    "ramCostAdjustment": 0,
+    "ramCostIdle": 0,
+    "ramEfficiency": 1.42275,
+    "externalCost": 0,
+    "sharedCost": 0,
+    "totalCost": 0.006,
+    "totalEfficiency": 0.86288,
+    "rawAllocationOnly": {
+     "cpuCoreUsageMax": 0.012409650000002633,
+     "ramByteUsageMax": 333144064,
+     "gpuUsageMax": null
+    },
+    "sharedCostBreakdown": {},
+    "gpuAllocation": {
+     "isGPUShared": null,
+     "gpuUsageAverage": 0,
+     "gpuRequestAverage": 0
+    }
+   }
+  }
+ ]
+}
