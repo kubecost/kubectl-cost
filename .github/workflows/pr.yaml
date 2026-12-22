@@ -9,28 +9,56 @@ permissions:
   contents: read
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: stable
+          check-latest: true
+
+      - name: Go vet
+        run: make vet
+
+      - name: Go test
+        run: go test -race ./...
+
   build:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
-          go-version: ^1.26
-
-      - name: Install govvv
-        run: |
-          go install github.com/ahmetb/govvv@master
-
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-
-      - name: Go vet
-        run: |
-          go vet ./...
-
-      - name: Go test
-        run: |
-          go test ./...
+          go-version: stable
+          check-latest: true
 
       - name: Make build
-        run: |
-          make build
+        run: make build
 
+  vulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: stable
+          check-latest: true
+
+      - name: Vulnerability scan
+        run: make vulncheck
+
+  modules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: stable
+          check-latest: true
+
+      - name: Verify module checksums
+        run: go mod verify
+
+      - name: Check that go.mod is tidy
+        run: go mod tidy -diff

@@ -9,21 +9,39 @@ permissions:
   contents: read
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: stable
+          check-latest: true
+
+      - name: Go vet
+        run: make vet
+
+      - name: Go test
+        run: go test -race ./...
+
+      - name: Vulnerability scan
+        run: make vulncheck
+
   build-and-release:
+    needs: test
     permissions:
       contents: write
     runs-on: ubuntu-latest
     steps:
 
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0 # full history and tags, for the version stamped into the binary
+
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
-          go-version: ^1.26
-
-      - name: Install govvv
-        run: |
-          go install github.com/ahmetb/govvv@latest
-
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+          go-version: stable
+          check-latest: true
 
       - name: Make release
         run: |
@@ -32,8 +50,9 @@ jobs:
       - name: Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
         run: |
-          gh release create "${{ github.ref_name }}" cmd/kubectl-cost/kubectl-cost-*
+          gh release create "$TAG" cmd/kubectl-cost/kubectl-cost-*
 
       - name: Checkout krew-release-bot
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
