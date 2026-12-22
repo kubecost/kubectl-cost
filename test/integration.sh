@@ -108,7 +108,7 @@ run label --historical -l app
 
 # Show the projected monthly rate for each deployment
 # based on the last month of activity with CPU, memory,
-# GPU, PV, and network cost breakdown.
+# GPU, PV, network, shared, and load balancer cost breakdown.
 run_old_data deployment --window month -A
 
 # Show the projected monthly rate for each deployment

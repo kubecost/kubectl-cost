@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -59,13 +60,20 @@ func TestInitLogging(t *testing.T) {
 // requests made and the command's error.
 func runCost(t *testing.T, args ...string) (string, int32, error) {
 	t.Helper()
+	return runCostWithResponse(t, `{"code":200,"data":[{}]}`, args...)
+}
+
+// runCostWithResponse is runCost with the given body as the answer to every
+// request.
+func runCostWithResponse(t *testing.T, body string, args ...string) (string, int32, error) {
+	t.Helper()
 	defer slog.SetDefault(slog.Default())
 
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"code":200,"data":[{}]}`)
+		fmt.Fprint(w, body)
 	}))
 	t.Cleanup(server.Close)
 
@@ -178,4 +186,53 @@ func TestTUIViewApply(t *testing.T) {
 			t.Errorf("rows %d, title %q", view.table.GetRowCount(), view.table.GetTitle())
 		}
 	}
+}
+
+func TestShowAllResources(t *testing.T) {
+	const allocation = `{"code":200,"data":[{"c1/web":{"name":"c1/web","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z","cpuCost":1}}]}`
+	const asset = `{"code":200,"data":[{"a":{"type":"Node","properties":{"cluster":"c1","name":"n1"},"nodeType":"m5.large","minutes":1440,"cpuCost":1,"ramCost":2,"totalCost":3}}]}`
+	allocationCols := []string{"CPU", "MEMORY", "GPU", "PV", "NETWORK", "SHARED COST", "LOAD BALANCER COST"}
+	assetCols := []string{"ASSET TYPE", "CPU COST", "RAM COST"}
+
+	tests := []struct {
+		args []string
+		body string
+		cols []string
+	}{
+		{[]string{"namespace"}, allocation, allocationCols},
+		{[]string{"deployment"}, allocation, allocationCols},
+		{[]string{"controller"}, allocation, allocationCols},
+		{[]string{"pod"}, allocation, allocationCols},
+		{[]string{"label", "-l", "app"}, allocation, allocationCols},
+		{[]string{"node"}, asset, assetCols},
+	}
+	for _, tt := range tests {
+		t.Run(tt.args[0], func(t *testing.T) {
+			for _, flag := range []string{"", "-A", "--show-all-resources"} {
+				args := slices.Clone(tt.args)
+				if flag != "" {
+					args = append(args, flag)
+				}
+				out, _, err := runCostWithResponse(t, tt.body, args...)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, col := range tt.cols {
+					if got, want := strings.Contains(out, "| "+col+" "), flag != ""; got != want {
+						t.Errorf("flag %q: column %q shown = %v, want %v:\n%s", flag, col, got, want, out)
+					}
+				}
+			}
+		})
+	}
+
+	t.Run("efficiency can be hidden", func(t *testing.T) {
+		out, _, err := runCostWithResponse(t, allocation, "namespace", "-A", "--show-efficiency=false")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out, "EFF") {
+			t.Errorf("efficiency shown despite --show-efficiency=false:\n%s", out)
+		}
+	})
 }

@@ -54,6 +54,8 @@ func newCmdCostLabel(streams genericclioptions.IOStreams) *cobra.Command {
 				return err
 			}
 
+			labelO.AllocationDisplayOptions.Complete()
+
 			return silenceUsageOnNoData(c, runCostLabel(kubeO, labelO))
 		},
 	}

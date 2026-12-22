@@ -48,6 +48,8 @@ func newCmdCostNode(streams genericclioptions.IOStreams) *cobra.Command {
 				return err
 			}
 
+			assetsO.AssetDisplayOptions.Complete()
+
 			return silenceUsageOnNoData(c, runCostNode(kubeO, assetsO))
 		},
 	}

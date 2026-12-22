@@ -46,6 +46,8 @@ func buildStandardAggregatedAllocationCommand(streams genericclioptions.IOStream
 				return err
 			}
 
+			o.AllocationDisplayOptions.Complete()
+
 			return silenceUsageOnNoData(c, runAggregatedAllocationCommand(kubeO, o, aggregation))
 		},
 	}

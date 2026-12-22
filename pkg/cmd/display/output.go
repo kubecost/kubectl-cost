@@ -107,16 +107,18 @@ func AddAllocationDisplayOptionsFlags(cmd *cobra.Command, options *AllocationDis
 	cmd.Flags().BoolVar(&options.ShowSharedCost, "show-shared", false, "show shared cost data")
 	cmd.Flags().BoolVar(&options.ShowLoadBalancerCost, "show-lb", false, "show load balancer cost data")
 	cmd.Flags().BoolVar(&options.ShowEfficiency, "show-efficiency", true, "show efficiency of cost alongside CPU and memory cost")
-	cmd.Flags().BoolVarP(&options.ShowAll, "show-all-resources", "A", false, "Equivalent to --show-cpu --show-memory --show-gpu --show-pv --show-network --show-efficiency for namespace, deployment, controller, label and pod")
+	cmd.Flags().BoolVarP(&options.ShowAll, "show-all-resources", "A", false, "show all cost components, equivalent to --show-cpu --show-memory --show-gpu --show-pv --show-network --show-shared --show-lb")
 }
 
 func AddAssetDisplayOptionsFlags(cmd *cobra.Command, options *AssetDisplayOptions) {
 	cmd.Flags().BoolVar(&options.ShowCPUCost, "show-cpu", false, "show data for CPU cost")
 	cmd.Flags().BoolVar(&options.ShowMemoryCost, "show-memory", false, "show data for memory cost")
 	cmd.Flags().BoolVar(&options.ShowAssetType, "show-asset-type", false, "show type of assets displayed.")
-	cmd.Flags().BoolVarP(&options.ShowAll, "show-all-resources", "A", false, "Equivalent to --show-type --show-cpu --show-memory for node.")
+	cmd.Flags().BoolVarP(&options.ShowAll, "show-all-resources", "A", false, "show all node details, equivalent to --show-asset-type --show-cpu --show-memory")
 }
 
+// Complete applies ShowAll. Efficiency is on by default, so it is left alone to
+// respect --show-efficiency=false.
 func (do *AllocationDisplayOptions) Complete() {
 	if do.ShowAll {
 		do.ShowCPUCost = true
@@ -129,6 +131,7 @@ func (do *AllocationDisplayOptions) Complete() {
 	}
 }
 
+// Complete applies ShowAll.
 func (do *AssetDisplayOptions) Complete() {
 	if do.ShowAll {
 		do.ShowCPUCost = true
