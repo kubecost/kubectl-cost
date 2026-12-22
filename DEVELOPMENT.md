@@ -2,11 +2,8 @@
 
 ## Building
 
-The build process uses [govvv](https://github.com/ahmetb/govvv) to set info 
-for the `version` subcommand until there is
-[in-compiler support](https://github.com/golang/go/issues/37475)
-for getting version info. If you don't have `govvv` installed, you can always
-edit the Makefile to use `go` instead of `govvv`.
+Only a Go toolchain is needed. Use the latest patch release of Go so that the
+binary includes the latest standard library security fixes.
 
 Build:
 
@@ -14,20 +11,73 @@ Build:
 make build
 ```
 
+The information printed by `kubectl cost version` (version, commit, tree state,
+commit date) is embedded by the Go toolchain from git, so build from a git
+checkout.
+
 Install:
 
 If your `GOPATH` is default and you have `/home/USERNAME/go/bin` in your path, you can use `make install`. Otherwise:
 
 ``` sh
 chmod +x cmd/kubectl-cost/kubectl-cost
-cp cmd/kubectl-cost /somewhere/in/your/PATH/kubectl-cost
+cp cmd/kubectl-cost/kubectl-cost /somewhere/in/your/PATH/kubectl-cost
 ```
 
 As long as the binary is still named `kubectl-cost` and is somewhere in your `PATH`, it will be usable.
 
+## Testing
+
+``` sh
+make vet
+make test
+make vulncheck
+```
+
+`make vulncheck` runs [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck)
+at the version pinned in the Makefile.
+
+### Integration test
+
+`test/integration.sh` runs the usage examples against the cluster of your
+current kube context. It expects Kubecost in the `kubecost` namespace with the
+release name `kubecost`. Extra arguments are passed to every command.
+
+``` sh
+make build
+
+# Kubecost v3
+test/integration.sh ./cmd/kubectl-cost/kubectl-cost
+
+# Kubecost v2 or earlier
+test/integration.sh ./cmd/kubectl-cost/kubectl-cost --use-v2
+
+# A different kube context
+test/integration.sh ./cmd/kubectl-cost/kubectl-cost --context my-cluster
+```
+
+The commands run concurrently. The script prints the output of each one and
+lists any that failed.
+
+## Dependency policy
+
+- Keep dependencies few. Prefer the standard library over adding a module.
+- `govulncheck` runs on every pull request, before every release, and weekly.
+- Dependabot opens grouped updates weekly: Kubernetes modules together, other Go
+  minor and patch updates together, and GitHub Actions together. Security
+  updates are grouped separately.
+- CI and releases build with the latest stable Go patch release.
+- GitHub Actions are pinned to full commit SHAs, and build tools are pinned to
+  versions in the Makefile.
+
 ## Releasing
 
-Tag from `main` with a valid SemVer version (e.g. `v0.2.0`) that is after the most recent release. For writing release notes, you can use `git log` to see commits since the last release (e.g. `git log v0.1.9..HEAD`). There is a [GitHub Actions workflow](https://github.com/kubecost/kubectl-cost/blob/v0.1.3/.github/workflows/build-release.yaml) that handles building and publishing release binaries and archives to a GitHub release. It will be triggered automatically by any tag pushed that is prefixed with `v`.
+Tag from `main` with a valid SemVer version (e.g. `v0.7.0`) that is after the most recent release. For writing release notes, you can use `git log` to see commits since the last release (e.g. `git log v0.6.7..HEAD`); drafts live in [docs/release-notes](docs/release-notes). There is a [GitHub Actions workflow](.github/workflows/build-release.yaml) that is triggered by any pushed tag prefixed with `v`. It runs the tests and vulnerability scan, then runs `make release` and publishes a GitHub release containing:
 
-Once the release completes, the [Krew manifest](https://github.com/kubernetes-sigs/krew-index/pull/1158) should be automatically updated in the same workflow using [krew-release-bot](https://github.com/kubecost/krew-release-bot). Make sure this succeeds - the PR to krew-index should be merged automatically.
+- the binaries and `.tar.gz` archives for each platform
+- `kubectl-cost-checksums.txt`, the SHA-256 checksums of the archives
+- `kubectl-cost-sbom.cdx.json`, a CycloneDX SBOM
 
+Releases below 1.0 are betas. Do not mark them as GitHub pre-releases, because the Krew update only picks up regular releases.
+
+Once the release completes, the [Krew manifest](https://github.com/kubernetes-sigs/krew-index/blob/master/plugins/cost.yaml) should be automatically updated in the same workflow using [krew-release-bot](https://github.com/kubecost/krew-release-bot). Make sure this succeeds - the PR to krew-index should be merged automatically.

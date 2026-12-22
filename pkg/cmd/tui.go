@@ -3,7 +3,11 @@ package cmd
 import (
 	"context"
 	"encoding/csv"
+	"errors"
 	"fmt"
+	"log/slog"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -14,8 +18,6 @@ import (
 	"github.com/kubecost/kubectl-cost/pkg/cmd/display"
 	"github.com/kubecost/kubectl-cost/pkg/cmd/utilities"
 	"github.com/kubecost/kubectl-cost/pkg/query"
-	"github.com/opencost/opencost/core/pkg/log"
-	"github.com/opencost/opencost/core/pkg/opencost"
 	"github.com/rivo/tview"
 	"github.com/spf13/cobra"
 )
@@ -178,10 +180,7 @@ func populateDisplayOptionsList(displayOptionsList *tview.List, do *display.Allo
 
 func buildAggregateByDropdown(aggregation *[]string, requeryData func()) *tview.DropDown {
 	aggregationDropdown := tview.NewDropDown().SetLabel("Aggregate by: ")
-	aggregationStrings := []string{}
-	for agg, _ := range aggregationOptions {
-		aggregationStrings = append(aggregationStrings, agg)
-	}
+	aggregationStrings := slices.Sorted(maps.Keys(aggregationOptions))
 
 	aggregationEvent := func(selection string, index int) {
 		if selection == "namespace" {
@@ -208,53 +207,121 @@ func buildWindowDropdown(windowIndex *int, requeryData func()) *tview.DropDown {
 	return windowDropdown
 }
 
+// queryResult is the outcome of one background allocation query, along with
+// the selections it was made with.
+type queryResult struct {
+	aggregation []string
+	window      string
+	allocations []map[string]query.Allocation
+	err         error
+}
+
+// tuiView is the state shown in the table. It belongs to the UI goroutine:
+// after app.Run starts, only touch it from inside tview callbacks.
+type tuiView struct {
+	table          *tview.Table
+	displayOptions display.AllocationDisplayOptions
+	currencyCode   string
+
+	// The data on screen and the selections it was queried with, which can
+	// differ from the dropdowns while a query is in progress.
+	aggregation []string
+	window      string
+	allocations map[string]query.Allocation
+	lastUpdated time.Time
+
+	// noData is shown in place of the table when a query returned nothing.
+	noData string
+}
+
+// apply takes in the result of a query and redraws.
+func (v *tuiView) apply(r queryResult) {
+	switch {
+	case errors.Is(r.err, query.ErrNoData) || (r.err == nil && len(r.allocations) == 0):
+		v.noData = noDataMessage(r.window, "")
+		v.allocations = nil
+	case r.err != nil:
+		// Keep the previous table and report the failure in its title rather
+		// than logging over the screen.
+		v.table.SetTitle(tview.Escape(fmt.Sprintf(" Query failed: %s ", r.err)))
+		v.table.SetBorder(true)
+		return
+	default:
+		v.noData = ""
+		v.aggregation = r.aggregation
+		v.window = r.window
+		v.allocations = r.allocations[0]
+		v.lastUpdated = time.Now()
+	}
+	v.redraw()
+}
+
+func (v *tuiView) redraw() {
+	v.table.Clear()
+	v.table.SetBorder(true)
+
+	if v.noData != "" {
+		v.table.SetTitle(tview.Escape(fmt.Sprintf(" %s ", v.noData)))
+		return
+	}
+
+	// Nothing has been queried successfully yet.
+	if v.aggregation == nil {
+		return
+	}
+
+	// This is the magic. Because go-pretty supports rendering a table as CSV,
+	// we can re-use all the hard work from building the normal terminal output
+	// table here. This TUI library needs us to build tables from a 2D array.
+	// The CSV-rendered (string) go-pretty table, nicely sorted and everything,
+	// is parsed into a 2D array and then the TUI table is built from that.
+	tWriter := display.MakeAllocationTable(v.aggregation, v.allocations, v.displayOptions, v.currencyCode, true)
+
+	if err := setTableFromCSV(v.table, tWriter.RenderCSV()); err != nil {
+		v.table.SetTitle(tview.Escape(fmt.Sprintf(" failed to set table from CSV: %s ", err)))
+		return
+	}
+
+	v.table.SetTitle(fmt.Sprintf(" %s Monthly Rate - Window %s - Updated %02d:%02d:%02d ", v.aggregation, v.window, v.lastUpdated.Hour(), v.lastUpdated.Minute(), v.lastUpdated.Second()))
+}
+
 func runTUI(ko *utilities.KubeOptions, do display.AllocationDisplayOptions, qo query.QueryBackendOptions) error {
 	app := tview.NewApplication()
 
 	table := tview.NewTable()
 
-	var allocations map[string]opencost.Allocation
-	var allocMutex sync.Mutex
-	var lastUpdated time.Time
-
-	var err error
-
 	var windowIndex int = 0
 	aggregation := []string{"cluster", "namespace"}
 
-	queryContext, queryCancel := context.WithCancel(context.Background())
-
 	// TODO: use flags for service name
 	currencyCode, err := query.QueryCurrencyCode(query.CurrencyCodeParameters{
-		Ctx:                 queryContext,
+		Ctx:                 context.Background(),
 		QueryBackendOptions: qo,
 	})
 	if err != nil {
-		log.Debugf("failed to get currency code, displaying as empty string: %s", err)
+		slog.Debug("failed to get currency code, displaying as empty string", "error", err)
 		currencyCode = ""
 	}
 
-	redrawTable := func() {
-		table.Clear()
+	view := &tuiView{table: table, displayOptions: do, currencyCode: currencyCode}
 
-		// This is the magic. Because go-pretty supports rendering a table as CSV,
-		// we can re-use all the hard work from building the normal terminal output
-		// table here. This TUI library needs us to build tables from a 2D array.
-		// The CSV-rendered (string) go-pretty table, nicely sorted and everything,
-		// is parsed into a 2D array and then the TUI table is built from that.
-		tWriter := display.MakeAllocationTable(aggregation, allocations, do, currencyCode, true)
-		serializedTable := tWriter.RenderCSV()
-
-		err := setTableFromCSV(table, serializedTable)
-		if err != nil {
-			log.Errorf("failed to set table from CSV: %s", err)
-		}
-
-		table.SetTitle(fmt.Sprintf(" %s Monthly Rate - Window %s - Updated %02d:%02d:%02d ", aggregation, windowOptions[windowIndex], lastUpdated.Hour(), lastUpdated.Minute(), lastUpdated.Second()))
-		table.SetBorder(true)
-	}
+	// cancelQuery cancels the most recently started query.
+	var cancelMutex sync.Mutex
+	cancelQuery := context.CancelFunc(func() {})
 
 	requeryData := func() {
+		// Read the selections here, on the calling goroutine.
+		result := queryResult{aggregation: aggregation, window: windowOptions[windowIndex]}
+
+		// Cancel any previously started query. This prevents selecting a huge
+		// window from blocking the user from selecting a different window
+		// before the query finishes.
+		ctx, cancel := context.WithCancel(context.Background())
+		cancelMutex.Lock()
+		cancelQuery()
+		cancelQuery = cancel
+		cancelMutex.Unlock()
+
 		// This makes requerying data async, so as to not lock up the UI on
 		// large window queries. If a user selects a large window on a large
 		// cluster without this, they will think the UI has crashed when it
@@ -263,44 +330,25 @@ func runTUI(ko *utilities.KubeOptions, do display.AllocationDisplayOptions, qo q
 		//
 		// TODO: Display an indication to the user that a query is in progress
 		go func() {
-			// Cancel before the lock so that a previously started query
-			// crashes out. This should prevent selecting a huge window
-			// from blocking the user from selecting a different window
-			// before the query finishes.
-			queryCancel()
-
-			allocMutex.Lock()
-			defer allocMutex.Unlock()
-
-			queryContext, queryCancel = context.WithCancel(context.Background())
-
 			// TODO: use flags for service name
-			queriedAllocs, err := query.QueryAllocation(query.AllocationParameters{
-				Ctx: queryContext,
+			result.allocations, result.err = query.QueryAllocation(query.AllocationParameters{
+				Ctx: ctx,
 				QueryParams: map[string]string{
-					"window":      windowOptions[windowIndex],
-					"aggregate":   strings.Join(aggregation, ","),
+					"window":      result.window,
+					"aggregate":   strings.Join(result.aggregation, ","),
 					"accumulate":  "true",
 					"includeIdle": "true",
 				},
 				QueryBackendOptions: qo,
 			})
 
-			if err != nil && strings.Contains(err.Error(), "context canceled") {
-				// do nothing, because the context got canceled to favor a more
-				// recent window request from the user
-			} else if err != nil {
-				log.Errorf("failed to query agg cost model: %s", err)
-			} else if len(queriedAllocs) == 0 {
-				log.Errorf("Allocation response was empty. Not updating the table.")
-			} else {
-				allocations = queriedAllocs[0]
-
-				lastUpdated = time.Now()
-				app.QueueUpdateDraw(func() {
-					redrawTable()
-				})
-			}
+			// Blocks until app.Run is processing events.
+			app.QueueUpdateDraw(func() {
+				// Canceled in favor of a more recent request from the user.
+				if ctx.Err() == nil {
+					view.apply(result)
+				}
+			})
 		}()
 	}
 
@@ -315,7 +363,7 @@ func runTUI(ko *utilities.KubeOptions, do display.AllocationDisplayOptions, qo q
 			app.SetFocus(displayOptionsList)
 		})
 	}
-	populateDisplayOptionsList(displayOptionsList, &do, redrawTable, navigate)
+	populateDisplayOptionsList(displayOptionsList, &view.displayOptions, view.redraw, navigate)
 
 	aggregationDropdown := buildAggregateByDropdown(&aggregation, requeryData)
 	windowDropdown := buildWindowDropdown(&windowIndex, requeryData)

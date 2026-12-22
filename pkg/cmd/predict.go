@@ -1,19 +1,16 @@
 package cmd
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
-	"io/ioutil"
+	"log/slog"
 	"os"
 
 	"github.com/kubecost/kubectl-cost/pkg/cmd/display"
 	"github.com/kubecost/kubectl-cost/pkg/cmd/utilities"
 	"github.com/kubecost/kubectl-cost/pkg/query"
-
-	"github.com/opencost/opencost/core/pkg/log"
 
 	"github.com/spf13/cobra"
 	"k8s.io/client-go/rest"
@@ -112,20 +109,12 @@ func runCostPredict(ko *utilities.KubeOptions, no *PredictOptions) error {
 
 	// Filepath of - means read from stdin.
 	if no.filepath == "-" {
-		reader := bufio.NewReader(ko.In)
-
-		scratch := make([]byte, 1024)
-		for {
-			n, err := reader.Read(scratch)
-			b = append(b, scratch[:n]...)
-			if err == io.EOF {
-				break
-			} else if err != nil {
-				return fmt.Errorf("reading from stdin: %s", err)
-			}
+		b, err = io.ReadAll(ko.In)
+		if err != nil {
+			return fmt.Errorf("reading from stdin: %w", err)
 		}
 	} else {
-		b, err = ioutil.ReadFile(no.filepath)
+		b, err = os.ReadFile(no.filepath)
 		if err != nil {
 			return fmt.Errorf("failed to read file '%s': %s", no.filepath, err)
 		}
@@ -145,7 +134,7 @@ func runCostPredict(ko *utilities.KubeOptions, no *PredictOptions) error {
 			return fmt.Errorf("acquiring cluster ID from service: %s", err)
 		}
 		no.clusterID = clusterID
-		log.Debugf("Cluster ID for query set to: %s", no.clusterID)
+		slog.Debug("cluster ID for query set", "clusterID", no.clusterID)
 	}
 
 	rows, err := query.QuerySpecCost(query.SpecCostParameters{
@@ -161,17 +150,25 @@ func runCostPredict(ko *utilities.KubeOptions, no *PredictOptions) error {
 		},
 	})
 	if err != nil {
-		return fmt.Errorf("Failed querying the speccost API. This API requires a version of Kubecost >= 1.101, which may be why this query failed. If running Kubecost v1.100, you can downgrade kubectl cost to v0.4 for old-style prediction. Error: %s", err)
+		return predictQueryError(no.resourceCostWindow, err)
 	}
 	currencyCode, err := query.QueryCurrencyCode(query.CurrencyCodeParameters{
 		Ctx:                 context.Background(),
 		QueryBackendOptions: no.QueryBackendOptions,
 	})
 	if err != nil {
-		log.Debugf("failed to get currency code, displaying as empty string: %s", err)
+		slog.Debug("failed to get currency code, displaying as empty string", "error", err)
 		currencyCode = ""
 	}
 
 	display.WritePredictionTable(ko.Out, rows, currencyCode, no.PredictDisplayOptions)
 	return nil
+}
+
+// predictQueryError wraps an error from the spec cost prediction query.
+func predictQueryError(resourceCostWindow string, err error) error {
+	if errors.Is(err, query.ErrNoData) {
+		return fmt.Errorf("no cost data found for --window-cost '%s'; new Kubecost installs can take about 25 minutes to collect data, or try a shorter window, e.g. --window-cost 1d: %w", resourceCostWindow, err)
+	}
+	return fmt.Errorf("failed to query the speccost API; check that Kubecost is reachable and that --predict-speccost-path is correct (prediction needs Kubecost 1.101 or newer): %w", err)
 }

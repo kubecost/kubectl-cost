@@ -1,0 +1,60 @@
+{
+ "code": 200,
+ "data": [
+  {
+   "custom/__undefined__/Compute/cluster-one/Node/Kubernetes/provider-node-a/node-a": {
+    "type": "Node",
+    "properties": {
+     "category": "Compute",
+     "provider": "custom",
+     "account": "__undefined__",
+     "service": "Kubernetes",
+     "cluster": "cluster-one",
+     "name": "node-a",
+     "providerID": "provider-node-a"
+    },
+    "labels": {
+     "kubernetes_io_hostname": "node-a"
+    },
+    "window": {
+     "start": "2026-12-22T00:00:00Z",
+     "end": "2026-12-23T00:00:00Z"
+    },
+    "start": "2026-12-22T00:55:00Z",
+    "end": "2026-12-22T01:00:00Z",
+    "minutes": 5.0,
+    "nodeType": "",
+    "cpuCores": 16.0,
+    "ramBytes": 79514951680.0,
+    "cpuCoreHours": 1.333333,
+    "ramByteHours": 6626245973.333333,
+    "GPUHours": 0.0,
+    "cpuBreakdown": {
+     "idle": 1,
+     "other": 0,
+     "system": 0,
+     "user": 0
+    },
+    "ramBreakdown": {
+     "idle": 0.983023005919281,
+     "other": 0,
+     "system": 0.006521975415227971,
+     "user": 0.006521975415227971
+    },
+    "preemptible": 0.0,
+    "discount": 0.0,
+    "cpuCost": 0.042148,
+    "gpuCost": 0.0,
+    "gpuCount": 0.0,
+    "ramCost": 0.026147,
+    "adjustment": 0.0,
+    "overhead": {
+     "CpuOverheadFraction": 0,
+     "RamOverheadFraction": 0,
+     "OverheadCostFraction": 0
+    },
+    "totalCost": 0.068295
+   }
+  }
+ ]
+}

@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-
-	"k8s.io/client-go/kubernetes"
 )
 
 type clusterinfoResponse struct {
@@ -20,33 +18,36 @@ type ClusterInfoParameters struct {
 	QueryBackendOptions
 }
 
+// QueryClusterID returns the ID of the cluster Kubecost considers its own.
 func QueryClusterID(p ClusterInfoParameters) (string, error) {
-	var bytes []byte
+	var clusterID string
 	var err error
+	hint := "specify it with --cluster-id"
 
-	if p.UseProxy {
-		clientset, err := kubernetes.NewForConfig(p.restConfig)
-		if err != nil {
-			return "", fmt.Errorf("failed to create clientset: %s", err)
-		}
+	if p.usesProductConfigs() {
+		hint += "; if this is a Kubecost v2 installation, re-run with --use-v2"
 
-		bytes, err = clientset.CoreV1().Services(p.KubecostNamespace).ProxyGet("", p.ServiceName, fmt.Sprint(p.ServicePort), "/model/clusterInfo", nil).DoRaw(p.Ctx)
-
-		if err != nil {
-			return "", fmt.Errorf("failed to proxy get kubecost. err: %s; data: %s", err, bytes)
-		}
+		var configs productConfigs
+		configs, err = p.productConfigs(p.Ctx)
+		clusterID = configs.ClusterID
 	} else {
-		bytes, err = p.QueryBackendOptions.pfQuerier.queryGet(p.Ctx, "model/clusterInfo", nil)
-		if err != nil {
-			return "", fmt.Errorf("failed to forward get kubecost: %s", err)
+		var body []byte
+		body, err = p.get(p.Ctx, "/model/clusterInfo", nil)
+		if err == nil {
+			var resp clusterinfoResponse
+			if err = json.Unmarshal(body, &resp); err != nil {
+				err = fmt.Errorf("failed to unmarshal cluster info response: %w", err)
+			}
+			clusterID = resp.Data.ClusterID
 		}
 	}
 
-	var resp clusterinfoResponse
-	err = json.Unmarshal(bytes, &resp)
 	if err != nil {
-		return "", fmt.Errorf("failed to unmarshal response: %s", err)
+		return "", fmt.Errorf("failed to get cluster ID (%s): %w", hint, err)
+	}
+	if clusterID == "" {
+		return "", fmt.Errorf("Kubecost did not report a cluster ID; %s", hint)
 	}
 
-	return resp.Data.ClusterID, nil
+	return clusterID, nil
 }

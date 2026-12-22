@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-
-	"github.com/opencost/opencost/core/pkg/log"
+	"log/slog"
+	"strings"
 
 	"k8s.io/client-go/rest"
 )
@@ -44,30 +44,20 @@ type SpecCostParameters struct {
 type SpecCostResponse = []SpecCostDiff
 
 func QuerySpecCost(p SpecCostParameters) (SpecCostResponse, error) {
-	var bytes []byte
-	var err error
-
-	if p.UseProxy {
-		return SpecCostResponse{}, fmt.Errorf("spec cost does not yet support using proxy to query due to limitations in the K8s libraries")
-	} else {
-		bytes, err = p.QueryBackendOptions.pfQuerier.queryPost(
-			p.Ctx,
-			p.PredictSpecCostPath,
-			p.QueryParams,
-			nil,
-			p.SpecBytes,
-		)
-		if err != nil {
-			return SpecCostResponse{}, fmt.Errorf("failed to port forward query: %s", err)
+	body, err := p.post(p.Ctx, p.PredictSpecCostPath, p.QueryParams, p.SpecBytes)
+	if err != nil {
+		// The server fails with a 500 when it has no usage data to predict with.
+		if strings.Contains(err.Error(), "AllocationSet is empty") {
+			err = fmt.Errorf("%w: %w", ErrNoData, err)
 		}
+		return SpecCostResponse{}, err
 	}
 
-	log.Debugf("Response raw: %s", string(bytes))
+	slog.Debug("Response raw: " + string(body))
 
 	var resp SpecCostResponse
-	err = json.Unmarshal(bytes, &resp)
-	if err != nil {
-		return resp, fmt.Errorf("failed to unmarshal response: %s", err)
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return resp, fmt.Errorf("failed to unmarshal response: %w", err)
 	}
 
 	return resp, nil

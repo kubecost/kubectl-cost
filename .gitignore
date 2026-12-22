@@ -1,2 +1,7 @@
-cmd/kubectl-cost/kubectl-cost*
-kubectl-cost
+# Build and release outputs. These must stay ignored so that release builds are
+# stamped as built from a clean tree (vcs.modified=false).
+/kubectl-cost
+/cmd/kubectl-cost/kubectl-cost
+/cmd/kubectl-cost/kubectl-cost.exe
+/cmd/kubectl-cost/kubectl-cost-*
+/.tools/

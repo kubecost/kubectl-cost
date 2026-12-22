@@ -2,13 +2,13 @@ package utilities
 
 import (
 	"fmt"
+	"os"
 	"strings"
 
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 	"k8s.io/client-go/rest"
 
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 )
 
 const (
@@ -85,14 +85,36 @@ func AddKubeOptionsFlags(cmd *cobra.Command, ko *KubeOptions) {
 	// ko.configFlags.Namespace = &emptyStr
 }
 
-// Binds the flag with viper environment variable and ensures the order of precendence
-// command line > environment variable > default value
-func BindAFlagToViperEnv(cmd *cobra.Command, v *viper.Viper, flag string) {
-	flagPtr := cmd.Flags().Lookup(flag)
-	envVarSuffix := strings.ToUpper(strings.ReplaceAll(flagPtr.Name, "-", "_"))
-	v.BindEnv(flagPtr.Name, fmt.Sprintf("%s_%s", EnvPrefix, envVarSuffix))
-	if !flagPtr.Changed && v.IsSet(flagPtr.Name) {
-		val := v.Get(flagPtr.Name)
-		cmd.Flags().Set(flagPtr.Name, fmt.Sprintf("%v", val))
+// BindFlagToEnv makes the environment variable KUBECTL_COST_<FLAG_NAME> supply
+// the default of a flag, giving the precedence command line > environment
+// variable > built-in default. It must be called after the flag is defined.
+//
+// The flag is not marked as Changed, so callers can still tell an explicit
+// command line flag apart from an environment variable. An empty variable is
+// treated as unset. A value the flag can't parse is returned as an error and
+// leaves the flag untouched.
+func BindFlagToEnv(cmd *cobra.Command, flag string) error {
+	f := cmd.Flags().Lookup(flag)
+	if f == nil {
+		return fmt.Errorf("binding environment variable: no flag named %q", flag)
 	}
+
+	name := EnvPrefix + "_" + strings.ToUpper(strings.ReplaceAll(f.Name, "-", "_"))
+	val, ok := os.LookupEnv(name)
+	if !ok || val == "" || f.Changed {
+		return nil
+	}
+
+	// Set the Value directly: FlagSet.Set would mark the flag as Changed.
+	previous := f.Value.String()
+	if err := f.Value.Set(val); err != nil {
+		// Some Values are modified even when parsing fails.
+		if restoreErr := f.Value.Set(previous); restoreErr != nil {
+			return fmt.Errorf("restoring flag %q: %w", flag, restoreErr)
+		}
+		return fmt.Errorf("invalid value %q for environment variable %s: %w", val, name, err)
+	}
+	f.DefValue = f.Value.String()
+
+	return nil
 }

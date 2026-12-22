@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"k8s.io/cli-runtime/pkg/genericclioptions"
@@ -12,7 +13,6 @@ import (
 	"github.com/kubecost/kubectl-cost/pkg/cmd/display"
 	"github.com/kubecost/kubectl-cost/pkg/cmd/utilities"
 	"github.com/kubecost/kubectl-cost/pkg/query"
-	"github.com/opencost/opencost/core/pkg/log"
 )
 
 type AggregatedAllocationOptions struct {
@@ -29,6 +29,9 @@ func buildStandardAggregatedAllocationCommand(streams genericclioptions.IOStream
 		Short:   fmt.Sprintf("view cost information aggregated by %s", aggregation),
 		Aliases: commandAliases,
 		RunE: func(c *cobra.Command, args []string) error {
+			if err := o.CostOptions.validateWindow(); err != nil {
+				return err
+			}
 			if err := kubeO.Complete(c, args); err != nil {
 				return err
 			}
@@ -43,7 +46,9 @@ func buildStandardAggregatedAllocationCommand(streams genericclioptions.IOStream
 				return err
 			}
 
-			return runAggregatedAllocationCommand(kubeO, o, aggregation)
+			o.AllocationDisplayOptions.Complete()
+
+			return silenceUsageOnNoData(c, runAggregatedAllocationCommand(kubeO, o, aggregation))
 		},
 	}
 
@@ -66,7 +71,7 @@ func runAggregatedAllocationCommand(ko *utilities.KubeOptions, o AggregatedAlloc
 		QueryBackendOptions: o.QueryBackendOptions,
 	})
 	if err != nil {
-		log.Debugf("failed to get currency code, displaying as empty string: %s", err)
+		slog.Debug("failed to get currency code, displaying as empty string", "error", err)
 		currencyCode = ""
 	}
 
@@ -83,7 +88,7 @@ func runAggregatedAllocationCommand(ko *utilities.KubeOptions, o AggregatedAlloc
 		QueryBackendOptions: o.QueryBackendOptions,
 	})
 	if err != nil {
-		return fmt.Errorf("failed to query allocation API: %s", err)
+		return queryError("allocation", o.window, o.filterNamespace, err)
 	}
 
 	display.WriteAllocationTable(ko.Out, aggregation, allocations[0], o.AllocationDisplayOptions, currencyCode, !o.isHistorical)

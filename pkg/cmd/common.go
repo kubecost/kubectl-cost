@@ -1,9 +1,9 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 
-	"github.com/opencost/opencost/core/pkg/opencost"
 	"github.com/spf13/cobra"
 	"k8s.io/client-go/rest"
 
@@ -37,11 +37,18 @@ func (co *CostOptions) Complete(restConfig *rest.Config) error {
 	return nil
 }
 
+// validateWindow checks the window client-side. Commands call it before
+// Complete, which opens a port-forward, so that a typo fails at once.
+func (co *CostOptions) validateWindow() error {
+	if err := query.ValidateWindow(co.window); err != nil {
+		return fmt.Errorf("failed to parse window: %w", err)
+	}
+	return nil
+}
+
 func (co *CostOptions) Validate() error {
-	// make sure window parses client-side, may not be necessary but allows
-	// for a nicer error message for the user
-	if _, err := opencost.ParseWindowWithOffset(co.window, 0); err != nil {
-		return fmt.Errorf("failed to parse window: %s", err)
+	if err := co.validateWindow(); err != nil {
+		return err
 	}
 
 	if err := co.QueryBackendOptions.Validate(); err != nil {
@@ -49,4 +56,31 @@ func (co *CostOptions) Validate() error {
 	}
 
 	return nil
+}
+
+// noDataMessage explains an empty response. namespace is the namespace filter,
+// or empty if there was none.
+func noDataMessage(window, namespace string) string {
+	scope := ""
+	if namespace != "" {
+		scope = fmt.Sprintf(" in namespace '%s'", namespace)
+	}
+	return fmt.Sprintf("no cost data found for window '%s'%s; new Kubecost installs can take about 25 minutes to collect data, or try a different --window", window, scope)
+}
+
+// queryError wraps an error from an Allocation or Assets query.
+func queryError(api, window, namespace string, err error) error {
+	if errors.Is(err, query.ErrNoData) {
+		return fmt.Errorf("%s: %w", noDataMessage(window, namespace), err)
+	}
+	return fmt.Errorf("failed to query %s API: %w", api, err)
+}
+
+// silenceUsageOnNoData stops cobra from burying a "no data" message under the
+// usage text, since the command was invoked correctly.
+func silenceUsageOnNoData(c *cobra.Command, err error) error {
+	if errors.Is(err, query.ErrNoData) {
+		c.SilenceUsage = true
+	}
+	return err
 }

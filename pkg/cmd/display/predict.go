@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/kubecost/kubectl-cost/pkg/query"
-	"github.com/opencost/opencost/core/pkg/util/timeutil"
 
 	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/jedib0t/go-pretty/v6/text"
@@ -110,12 +109,7 @@ func MakePredictionTable(specDiffs []query.SpecCostDiff, currencyCode string, op
 			Align:     text.AlignLeft,
 			AutoMerge: true,
 
-			// Currently this wrapping can result in overly-tall rows if merging
-			// wrapped text. While it is isn't perfect, I want to keep this on
-			// to use as little horizontal space as possible.
-			// When https://github.com/jedib0t/go-pretty/issues/261 is fixed, we
-			// should be able to update go-pretty to fix this unnecessary
-			// whitespace.
+			// Wrap long names to use as little horizontal space as possible.
 			WidthMax:         26,
 			WidthMaxEnforcer: text.WrapSoft,
 		},
@@ -264,8 +258,8 @@ func MakePredictionTable(specDiffs []query.SpecCostDiff, currencyCode string, op
 		// Don't show resource if there is no cost data before or after
 		if !(specData.CostBefore.CPUMonthlyRate == 0 && specData.CostAfter.CPUMonthlyRate == 0) {
 			units := "CPU cores"
-			avgUnitsNew := specData.CostAfter.MonthlyCPUCoreHours / timeutil.HoursPerMonth
-			avgUnitsDiff := specData.CostChange.MonthlyCPUCoreHours / timeutil.HoursPerMonth
+			avgUnitsNew := specData.CostAfter.MonthlyCPUCoreHours / query.HoursPerMonth
+			avgUnitsDiff := specData.CostChange.MonthlyCPUCoreHours / query.HoursPerMonth
 			factor := 1.0
 			if avgUnitsNew*factor < 1 {
 				units = "CPU millicores"
@@ -291,8 +285,8 @@ func MakePredictionTable(specDiffs []query.SpecCostDiff, currencyCode string, op
 
 		if !(specData.CostBefore.RAMMonthlyRate == 0 && specData.CostAfter.RAMMonthlyRate == 0) {
 			units := "RAM GiB"
-			avgUnitsNew := specData.CostAfter.MonthlyRAMByteHours / timeutil.HoursPerMonth
-			avgUnitsDiff := specData.CostChange.MonthlyRAMByteHours / timeutil.HoursPerMonth
+			avgUnitsNew := specData.CostAfter.MonthlyRAMByteHours / query.HoursPerMonth
+			avgUnitsDiff := specData.CostChange.MonthlyRAMByteHours / query.HoursPerMonth
 			factor := 1.0 / (1024 * 1024 * 1024)
 			if avgUnitsNew*factor < 1 {
 				units = "RAM MiB"
@@ -318,8 +312,8 @@ func MakePredictionTable(specDiffs []query.SpecCostDiff, currencyCode string, op
 
 		if !(specData.CostBefore.GPUMonthlyRate == 0 && specData.CostAfter.GPUMonthlyRate == 0) {
 			units := "GPUs"
-			avgUnitsNew := specData.CostAfter.MonthlyGPUHours / timeutil.HoursPerMonth
-			avgUnitsDiff := specData.CostChange.MonthlyGPUHours / timeutil.HoursPerMonth
+			avgUnitsNew := specData.CostAfter.MonthlyGPUHours / query.HoursPerMonth
+			avgUnitsDiff := specData.CostChange.MonthlyGPUHours / query.HoursPerMonth
 			factor := 1.0
 			avgUnitsDiff *= factor
 			avgUnitsNew *= factor

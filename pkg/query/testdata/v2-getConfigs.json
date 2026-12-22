@@ -1,0 +1,14 @@
+{
+ "code": 200,
+ "status": "success",
+ "data": {
+  "defaultIdle": "",
+  "currencyCode": "",
+  "negotiatedDiscount": "",
+  "sharedOverhead": "",
+  "sharedNamespaces": "",
+  "sharedLabelNames": "",
+  "sharedLabelValues": "",
+  "shareTenancyCosts": ""
+ }
+}

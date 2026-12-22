@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode"
 
 	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/jedib0t/go-pretty/v6/text"
-	"github.com/opencost/opencost/core/pkg/opencost"
 
 	"github.com/kubecost/kubectl-cost/pkg/query"
 
@@ -34,6 +34,47 @@ const (
 
 func formatFloat(f float64) string {
 	return fmt.Sprintf("%.6f", f)
+}
+
+// monthlyScale is the factor that projects a cost accrued over the given number
+// of minutes to a 30 day month. It is zero if there is no duration to project.
+func monthlyScale(minutes float64) float64 {
+	if minutes == 0 {
+		return 0
+	}
+	return 43200 / minutes
+}
+
+// splitName splits an allocation name into exactly n fields. Label values and
+// names may themselves contain "/", so any surplus stays in the last field, and
+// missing fields are left empty.
+func splitName(name string, n int) []string {
+	fields := make([]string, n)
+	copy(fields, strings.SplitN(name, "/", n))
+	return fields
+}
+
+// title upper-cases the first letter of each word, matching the deprecated
+// strings.Title: "label:app" becomes "Label:App".
+func title(s string) string {
+	wordStart := true
+	return strings.Map(func(r rune) rune {
+		if wordStart {
+			wordStart = isSeparator(r)
+			return unicode.ToTitle(r)
+		}
+		wordStart = isSeparator(r)
+		return r
+	}, s)
+}
+
+// isSeparator reports whether r ends a word: any space, or any ASCII character
+// other than a letter, digit or underscore.
+func isSeparator(r rune) bool {
+	if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' {
+		return false
+	}
+	return r <= unicode.MaxASCII || unicode.IsSpace(r)
 }
 
 type AllocationDisplayOptions struct {
@@ -66,16 +107,18 @@ func AddAllocationDisplayOptionsFlags(cmd *cobra.Command, options *AllocationDis
 	cmd.Flags().BoolVar(&options.ShowSharedCost, "show-shared", false, "show shared cost data")
 	cmd.Flags().BoolVar(&options.ShowLoadBalancerCost, "show-lb", false, "show load balancer cost data")
 	cmd.Flags().BoolVar(&options.ShowEfficiency, "show-efficiency", true, "show efficiency of cost alongside CPU and memory cost")
-	cmd.Flags().BoolVarP(&options.ShowAll, "show-all-resources", "A", false, "Equivalent to --show-cpu --show-memory --show-gpu --show-pv --show-network --show-efficiency for namespace, deployment, controller, label and pod")
+	cmd.Flags().BoolVarP(&options.ShowAll, "show-all-resources", "A", false, "show all cost components, equivalent to --show-cpu --show-memory --show-gpu --show-pv --show-network --show-shared --show-lb")
 }
 
 func AddAssetDisplayOptionsFlags(cmd *cobra.Command, options *AssetDisplayOptions) {
 	cmd.Flags().BoolVar(&options.ShowCPUCost, "show-cpu", false, "show data for CPU cost")
 	cmd.Flags().BoolVar(&options.ShowMemoryCost, "show-memory", false, "show data for memory cost")
 	cmd.Flags().BoolVar(&options.ShowAssetType, "show-asset-type", false, "show type of assets displayed.")
-	cmd.Flags().BoolVarP(&options.ShowAll, "show-all-resources", "A", false, "Equivalent to --show-type --show-cpu --show-memory for node.")
+	cmd.Flags().BoolVarP(&options.ShowAll, "show-all-resources", "A", false, "show all node details, equivalent to --show-asset-type --show-cpu --show-memory")
 }
 
+// Complete applies ShowAll. Efficiency is on by default, so it is left alone to
+// respect --show-efficiency=false.
 func (do *AllocationDisplayOptions) Complete() {
 	if do.ShowAll {
 		do.ShowCPUCost = true
@@ -88,6 +131,7 @@ func (do *AllocationDisplayOptions) Complete() {
 	}
 }
 
+// Complete applies ShowAll.
 func (do *AssetDisplayOptions) Complete() {
 	if do.ShowAll {
 		do.ShowCPUCost = true
@@ -96,21 +140,21 @@ func (do *AssetDisplayOptions) Complete() {
 	}
 }
 
-func WriteAllocationTable(out io.Writer, aggregation []string, allocations map[string]opencost.Allocation, opts AllocationDisplayOptions, currencyCode string, projectToMonthlyRate bool) {
+func WriteAllocationTable(out io.Writer, aggregation []string, allocations map[string]query.Allocation, opts AllocationDisplayOptions, currencyCode string, projectToMonthlyRate bool) {
 	t := MakeAllocationTable(aggregation, allocations, opts, currencyCode, projectToMonthlyRate)
 
 	t.SetOutputMirror(out)
 	t.Render()
 }
 
-func MakeAllocationTable(aggregation []string, allocations map[string]opencost.Allocation, opts AllocationDisplayOptions, currencyCode string, projectToMonthlyRate bool) table.Writer {
+func MakeAllocationTable(aggregation []string, allocations map[string]query.Allocation, opts AllocationDisplayOptions, currencyCode string, projectToMonthlyRate bool) table.Writer {
 	t := table.NewWriter()
 
 	columnConfigs := []table.ColumnConfig{}
 
 	for _, aggField := range aggregation {
 		columnConfigs = append(columnConfigs, table.ColumnConfig{
-			Name:      strings.Title(aggField),
+			Name:      title(aggField),
 			AutoMerge: true,
 		})
 	}
@@ -194,7 +238,7 @@ func MakeAllocationTable(aggregation []string, allocations map[string]opencost.A
 	headerRow := table.Row{}
 
 	for _, aggField := range aggregation {
-		headerRow = append(headerRow, strings.Title(aggField))
+		headerRow = append(headerRow, title(aggField))
 	}
 
 	if opts.ShowCPUCost {
@@ -273,7 +317,7 @@ func MakeAllocationTable(aggregation []string, allocations map[string]opencost.A
 			// of window in minutes to get projected monthly cost.
 			// Note that this approach assumes the window costs will apply
 			// through the ENTIRE projected month, no matter the window size.
-			histScaleFactor = 43200 / alloc.Minutes()
+			histScaleFactor = monthlyScale(alloc.Minutes())
 
 		}
 
@@ -284,12 +328,7 @@ func MakeAllocationTable(aggregation []string, allocations map[string]opencost.A
 				allocRow = append(allocRow, "__idle__")
 			}
 		} else {
-			splitName := strings.Split(alloc.Name, "/")
-			if len(splitName) != len(aggregation) {
-				panic(fmt.Sprintf("name '%s' split into '%+v' (len %d) should have the same number of fields as aggregation '%+v' (len %d)", alloc.Name, splitName, len(splitName), aggregation, len(aggregation)))
-			}
-
-			for _, fieldValue := range splitName {
+			for _, fieldValue := range splitName(alloc.Name, len(aggregation)) {
 				allocRow = append(allocRow, fieldValue)
 			}
 		}
@@ -507,7 +546,7 @@ func MakeAssetTable(assetType string, assets map[string]query.AssetNode, opts As
 			// of window in minutes to get projected monthly cost.
 			// Note that this approach assumes the window costs will apply
 			// through the ENTIRE projected month, no matter the window size.
-			histScaleFactor = 43200 / asset.Minutes
+			histScaleFactor = monthlyScale(asset.Minutes)
 
 		}
 

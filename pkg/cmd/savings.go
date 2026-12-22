@@ -3,12 +3,11 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/kubecost/kubectl-cost/pkg/cmd/display"
 	"github.com/kubecost/kubectl-cost/pkg/cmd/utilities"
 	"github.com/kubecost/kubectl-cost/pkg/query"
-
-	"github.com/opencost/opencost/core/pkg/log"
 
 	"github.com/spf13/cobra"
 	"k8s.io/client-go/rest"
@@ -81,7 +80,7 @@ func runCostSavings(ko *utilities.KubeOptions, so *SavingsOptions) error {
 		QueryBackendOptions: so.QueryBackendOptions,
 	})
 	if err != nil {
-		log.Debugf("failed to get currency code, displaying as empty string: %s", err)
+		slog.Debug("failed to get currency code, displaying as empty string", "error", err)
 		currencyCode = ""
 	}
 

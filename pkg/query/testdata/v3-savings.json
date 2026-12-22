@@ -1,0 +1,153 @@
+{
+ "TotalMonthlySavings": 85.16112621371992,
+ "Count": 47,
+ "Recommendations": [
+  {
+   "clusterID": "cluster-one",
+   "namespace": "namespace-a",
+   "controllerKind": "deployment",
+   "controllerName": "workload-a",
+   "containerName": "container-a",
+   "recommendedRequest": {
+    "cpu": "36m",
+    "memory": "1414Mi"
+   },
+   "normalizedRecommendedRequest": {
+    "cpuInMilliCores": 36,
+    "memoryInMiB": 1414
+   },
+   "monthlySavings": {
+    "cpu": 10.496975697943487,
+    "memory": 23.026814334482296,
+    "total": 33.52379003242578
+   },
+   "latestKnownRequest": {
+    "cpu": "500m",
+    "memory": "9Gi"
+   },
+   "normalizedLatestKnownRequest": {
+    "cpuInMilliCores": 500,
+    "memoryInMiB": 9216
+   },
+   "currentEfficiency": {
+    "cpu": 0.008863940277777814,
+    "memory": 0.0772623528374566,
+    "total": 0.05721969110767166
+   },
+   "averageUsage": {
+    "cpu": "5m",
+    "memory": "713Mi"
+   },
+   "normalizedAverageUsage": {
+    "cpuInMilliCores": 5,
+    "memoryInMiB": 713
+   },
+   "maxUsage": {
+    "cpu": "25m",
+    "memory": "990Mi"
+   },
+   "normalizedMaxUsage": {
+    "cpuInMilliCores": 25,
+    "memoryInMiB": 990
+   }
+  },
+  {
+   "clusterID": "cluster-one",
+   "namespace": "namespace-b",
+   "controllerKind": "deployment",
+   "controllerName": "workload-b",
+   "containerName": "container-b",
+   "recommendedRequest": {
+    "cpu": "10m",
+    "memory": "134Mi"
+   },
+   "normalizedRecommendedRequest": {
+    "cpuInMilliCores": 10,
+    "memoryInMiB": 134
+   },
+   "monthlySavings": {
+    "cpu": 11.083558490816339,
+    "memory": 1.1118701466148524,
+    "total": 12.195428637431192
+   },
+   "latestKnownRequest": {
+    "cpu": "500m",
+    "memory": "512Mi"
+   },
+   "normalizedLatestKnownRequest": {
+    "cpuInMilliCores": 500,
+    "memoryInMiB": 512
+   },
+   "currentEfficiency": {
+    "cpu": 0.004160004861111112,
+    "memory": 0.15688217163085938,
+    "total": 0.02221076977417244
+   },
+   "averageUsage": {
+    "cpu": "3m",
+    "memory": "81Mi"
+   },
+   "normalizedAverageUsage": {
+    "cpuInMilliCores": 3,
+    "memoryInMiB": 81
+   },
+   "maxUsage": {
+    "cpu": "4m",
+    "memory": "94Mi"
+   },
+   "normalizedMaxUsage": {
+    "cpuInMilliCores": 4,
+    "memoryInMiB": 94
+   }
+  },
+  {
+   "clusterID": "cluster-one",
+   "namespace": "namespace-c",
+   "controllerKind": "deployment",
+   "controllerName": "workload-c",
+   "containerName": "container-c",
+   "recommendedRequest": {
+    "cpu": "10m",
+    "memory": "125Mi"
+   },
+   "normalizedRecommendedRequest": {
+    "cpuInMilliCores": 10,
+    "memoryInMiB": 125
+   },
+   "monthlySavings": {
+    "cpu": 5.4263990954081684,
+    "memory": 2.6559675937646343,
+    "total": 8.082366689172803
+   },
+   "latestKnownRequest": {
+    "cpu": "250m",
+    "memory": "1Gi"
+   },
+   "normalizedLatestKnownRequest": {
+    "cpuInMilliCores": 250,
+    "memoryInMiB": 1024
+   },
+   "currentEfficiency": {
+    "cpu": 0.006540473611111111,
+    "memory": 0.08487205505371094,
+    "total": 0.033879661862293804
+   },
+   "averageUsage": {
+    "cpu": "2m",
+    "memory": "87Mi"
+   },
+   "normalizedAverageUsage": {
+    "cpuInMilliCores": 2,
+    "memoryInMiB": 87
+   },
+   "maxUsage": {
+    "cpu": "3m",
+    "memory": "88Mi"
+   },
+   "normalizedMaxUsage": {
+    "cpuInMilliCores": 3,
+    "memoryInMiB": 88
+   }
+  }
+ ]
+}
