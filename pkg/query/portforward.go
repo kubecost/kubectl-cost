@@ -8,11 +8,14 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"os"
+	"strconv"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/util/httpstream"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -20,9 +23,39 @@ import (
 	"k8s.io/client-go/transport/spdy"
 )
 
+// DisableWebsocketsEnvVar, when set to a truthy value (e.g. "true" or "1"),
+// forces port forwarding to use plain SPDY only, as before Kubernetes 1.31
+// deprecated it in favour of WebSockets.
+const DisableWebsocketsEnvVar = "KUBECTL_COST_DISABLE_WEBSOCKETS"
+
 type PortForwardQuerier struct {
 	baseQueryURL string
 	stopCh       chan struct{}
+}
+
+// newPortForwardDialer returns the dialer used to reach the pod's portforward
+// subresource. Like kubectl, it first tries SPDY tunneled over WebSockets,
+// which Kubernetes 1.31+ expects, and falls back to plain SPDY when the
+// WebSocket upgrade fails or a proxy does not support it, so older clusters
+// keep working. With disableWebsockets it uses plain SPDY only.
+func newPortForwardDialer(restConfig *rest.Config, reqURL *url.URL, disableWebsockets bool) (httpstream.Dialer, error) {
+	transport, upgrader, err := spdy.RoundTripperFor(restConfig)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create round tripper for rest config: %s", err)
+	}
+	dialer := spdy.NewDialer(upgrader, &http.Client{Transport: transport}, http.MethodPost, reqURL)
+	if disableWebsockets {
+		slog.Debug("port forwarding over SPDY only", "env", DisableWebsocketsEnvVar)
+		return dialer, nil
+	}
+
+	tunnelingDialer, err := portforward.NewSPDYOverWebsocketDialer(reqURL, restConfig)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create websocket dialer: %s", err)
+	}
+	return portforward.NewFallbackDialer(tunnelingDialer, dialer, func(err error) bool {
+		return httpstream.IsUpgradeFailure(err) || httpstream.IsHTTPSProxyError(err)
+	}), nil
 }
 
 func CreatePortForwardForService(restConfig *rest.Config, namespace, serviceName string, servicePort int, ctx context.Context) (*PortForwardQuerier, error) {
@@ -69,17 +102,11 @@ func CreatePortForwardForService(restConfig *rest.Config, namespace, serviceName
 	readyCh := make(chan struct{})
 	stopCh := make(chan struct{}, 1)
 
-	transport, upgrader, err := spdy.RoundTripperFor(restConfig)
+	disableWebsockets, _ := strconv.ParseBool(os.Getenv(DisableWebsocketsEnvVar))
+	dialer, err := newPortForwardDialer(restConfig, reqURL, disableWebsockets)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create round tripper for rest config: %s", err)
+		return nil, err
 	}
-
-	dialer := spdy.NewDialer(
-		upgrader,
-		&http.Client{Transport: transport},
-		http.MethodPost,
-		reqURL,
-	)
 
 	fw, err := portforward.New(
 		dialer,
