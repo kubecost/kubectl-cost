@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	github.com/gdamore/tcell/v2 v2.13.10
-	github.com/jedib0t/go-pretty/v6 v6.9.6
+	github.com/jedib0t/go-pretty/v6 v6.10.0
 	github.com/rivo/tview v0.42.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
